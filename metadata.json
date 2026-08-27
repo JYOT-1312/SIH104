@@ -1,0 +1,10 @@
+{
+  "name": "VoiceShield AI",
+  "description": "National-Scale Real-Time Voice Trust and Anti-Impersonation Platform featuring sub-50ms DSP extraction, AI anti-spoofing (AASIST/RawNet2), Voice DNA verification, Digital Arrest defense, and live telephony threat mitigation.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

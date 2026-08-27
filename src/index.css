@@ -1,0 +1,90 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-sans: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    
+    /* Stitch Design Tokens */
+    --stitch-bg: #0B0F17;
+    --stitch-surface: #111827;
+    --stitch-surface-elevated: #162032;
+    --stitch-surface-container: #1E293B;
+    --stitch-border: rgba(255, 255, 255, 0.08);
+    --stitch-border-focus: rgba(59, 130, 246, 0.4);
+    --stitch-primary: #3B82F6;
+    --stitch-primary-glow: rgba(59, 130, 246, 0.15);
+    --stitch-cyan: #06B6D4;
+    --stitch-emerald: #10B981;
+    --stitch-amber: #F59E0B;
+    --stitch-rose: #F43F5E;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #0B0F17;
+    color: #F1F5F9;
+    letter-spacing: -0.01em;
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+/* Custom Scrollbar for Stitch UI Theme */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0B0F17;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #1E293B;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #334155;
+}
+
+/* Stitch Surface Layers & Glow Utilities */
+.stitch-card {
+  background-color: #111827;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 0.5rem;
+  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.5);
+  transition: all 0.2s ease-in-out;
+}
+
+.stitch-card:hover {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.stitch-glow-blue {
+  box-shadow: 0 0 25px -5px rgba(59, 130, 246, 0.2);
+}
+
+.stitch-glow-emerald {
+  box-shadow: 0 0 25px -5px rgba(16, 185, 129, 0.2);
+}
+
+.stitch-glow-rose {
+  box-shadow: 0 0 25px -5px rgba(244, 63, 94, 0.2);
+}
+
+.stitch-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.625rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  border-radius: 9999px;
+  line-height: 1;
+  letter-spacing: 0.025em;
+  white-space: nowrap;
+}
