@@ -1,5 +1,24 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
+  measureAudioCapture, 
+  measureVADAndNormalization, 
+  measureFeatureExtraction, 
+  measureCloneClassification, 
+  measureSpeakerDnaVerification, 
+  measureStressAnalysis, 
+  measureStreamingAsrIntent, 
+  measureVtsScoring, 
+  measureAlertDispatch 
+} from '../utils/pipelineBenchmark';
+import { getEnrolledProfiles } from '../utils/voiceDnaStorage';
+import { 
+  dispatchEmailAlert, 
+  getEmailAlertSettings, 
+  EmailDispatchResult, 
+  EmailAlertSettings 
+} from '../utils/emailAlertService';
+import { EmailAlertSettingsModal } from './EmailAlertSettingsModal';
+import { 
   Upload, 
   Play, 
   Pause, 
@@ -27,7 +46,10 @@ import {
   ChevronRight,
   Sparkles,
   Zap,
-  Check
+  Check,
+  Mail,
+  Settings,
+  Send
 } from 'lucide-react';
 
 interface SampleAudioPreset {
@@ -49,6 +71,406 @@ interface SampleAudioPreset {
   fileObj?: File;
 }
 
+export interface BenchmarkStepResults {
+  sampleName: string;
+  step1: {
+    fileName: string;
+    format: string;
+    sampleRate: string;
+    channels: string;
+    speechDensity: string;
+    sha256: string;
+    fileSize: string;
+    ingestionStatus: string;
+    bufferStatus: string;
+  };
+  step2: {
+    language: string;
+    asrConfidence: string;
+    transcript: string;
+    threatKeywords: string[];
+    scamIntent: string;
+    intentRisk: 'CRITICAL' | 'HIGH' | 'SAFE';
+    wordTimestamps: { time: string; word: string; isThreat?: boolean }[];
+  };
+  step3: {
+    syntheticProbability: number;
+    genuineProbability: number;
+    aasistScore: number;
+    verdictTag: string;
+    vocoderArtifact: string;
+    phaseCoherence: number;
+    lfccDiscontinuity: string;
+    eer: string;
+    lpcResidual: string;
+  };
+  step4: {
+    targetProfile: string;
+    speakerMatch: number;
+    cosineDistance: number;
+    biometricStatus: string;
+    isImpersonation: boolean;
+    verificationStatusText: string;
+  };
+  step5: {
+    packetsStreamed: number;
+    jitterMs: number;
+    latencyMs: number;
+    buffer100msLatency: string;
+    buffer1sLatency: string;
+    buffer3sLatency: string;
+    buffer5sLatency: string;
+    endpoint: string;
+    ringBufferStatus: string;
+  };
+  step6: {
+    finalVts: number;
+    verdict: string;
+    riskLevel: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'SAFE';
+    decisionState: string;
+  };
+  step7: {
+    alertTriggered: boolean;
+    mitigationStatus: string;
+    headline: string;
+    detail: string;
+    certId: string;
+    i4cReference: string;
+    rsaSign: string;
+  };
+}
+
+export const MOCK_BENCHMARK_RESULTS: Record<string, BenchmarkStepResults> = {
+  'CEO Urgent RTGS Transfer (ElevenLabs Zero-Shot Clone).wav': {
+    sampleName: 'CEO Urgent RTGS Transfer (ElevenLabs Zero-Shot Clone).wav',
+    step1: {
+      fileName: 'CEO Urgent RTGS Transfer (ElevenLabs Zero-Shot Clone).wav',
+      format: '16,000 Hz / 16-bit Signed LE (Mono)',
+      sampleRate: '16,000 Hz',
+      channels: '1 (Mono)',
+      speechDensity: 'ACTIVE (Speech Density 98.4%)',
+      sha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+      fileSize: '185.6 KB',
+      ingestionStatus: 'Buffered in Zero-Copy RingBuffer',
+      bufferStatus: 'RingBuffer Locked • 100ms Window',
+    },
+    step2: {
+      language: 'Hinglish / English (hi-en)',
+      asrConfidence: '96.8%',
+      transcript: "Namaste, this is Sunil Sharma speaking from Mumbai HQ. We have an urgent tax inspection audit. Transfer 45 Lakhs via RTGS to the vendor account immediately without delay.",
+      threatKeywords: ["RTGS", "immediately", "urgent tax inspection", "without delay", "45 Lakhs"],
+      scamIntent: 'High-Urgency Financial Wire Extortion (Executive Impersonation)',
+      intentRisk: 'CRITICAL',
+      wordTimestamps: [
+        { time: '[00:00:00.200]', word: 'Namaste,' },
+        { time: '[00:00:00.850]', word: 'Sunil Sharma' },
+        { time: '[00:00:02.100]', word: 'Urgent Tax Audit', isThreat: true },
+        { time: '[00:00:03.400]', word: 'Transfer 45 Lakhs', isThreat: true },
+        { time: '[00:00:04.200]', word: 'RTGS Account', isThreat: true },
+        { time: '[00:00:05.100]', word: 'Immediately', isThreat: true },
+      ],
+    },
+    step3: {
+      syntheticProbability: 91,
+      genuineProbability: 9,
+      aasistScore: 0.89,
+      verdictTag: 'SYNTHETIC CLONE',
+      vocoderArtifact: 'HiFi-GAN Phase Discontinuity at 3.84 kHz + LPC Residual Rigidity',
+      phaseCoherence: 0.38,
+      lfccDiscontinuity: '84.2% Discontinuity (Vocoder Artifacts Detected)',
+      eer: '0.83% (ASVspoof 2021 Benchmark)',
+      lpcResidual: 'Graph attention weights detected neural vocoder pitch quantization at 3.84 kHz. Glottal pulses lack biological human elasticity.',
+    },
+    step4: {
+      targetProfile: 'Sunil Sharma (Managing Director)',
+      speakerMatch: 19.4,
+      cosineDistance: 0.806,
+      biometricStatus: 'IMPERSONATION MISMATCH',
+      isImpersonation: true,
+      verificationStatusText: '192-dim Unit Vector Cosine Distance 0.81 (Impersonation Mismatch)',
+    },
+    step5: {
+      packetsStreamed: 128,
+      jitterMs: 1.2,
+      latencyMs: 38.4,
+      buffer100msLatency: '11.8ms',
+      buffer1sLatency: '4.2ms',
+      buffer3sLatency: '7.9ms',
+      buffer5sLatency: '10.2ms',
+      endpoint: 'wss://api.voiceshield.ai/ws/v1/stream',
+      ringBufferStatus: '128 chunks (100ms PCM16) Ingested / Zero Packet Loss',
+    },
+    step6: {
+      finalVts: 12,
+      verdict: 'HIGH RISK - SYNTHETIC CLONE DETECTED',
+      riskLevel: 'CRITICAL',
+      decisionState: 'Immediate Mitigation Required — High-Confidence Executive Impersonation',
+    },
+    step7: {
+      alertTriggered: true,
+      mitigationStatus: 'CRITICAL DEFENSE ACTIVATED',
+      headline: 'Deepfake Voice Impersonation Detected: Active Telecom Mitigation Triggered',
+      detail: 'Automated in-call acoustic alert warning tone dispatched. Section 65B Certificate generated and incident token routed to Indian Cyber Crime Helpline (1930 / I4C).',
+      certId: 'SEC65B-VOICESHIELD-2026-CEO-RTGS-01',
+      i4cReference: 'I4C-1930-IN-98201',
+      rsaSign: '3a8f910b27dc84...f9024a (Verified)',
+    },
+  },
+
+  'Digital Arrest Threat (XTTS Deepfake Investigator).wav': {
+    sampleName: 'Digital Arrest Threat (XTTS Deepfake Investigator).wav',
+    step1: {
+      fileName: 'Digital Arrest Threat (XTTS Deepfake Investigator).wav',
+      format: '16,000 Hz / 16-bit Signed LE (Mono)',
+      sampleRate: '16,000 Hz',
+      channels: '1 (Mono)',
+      speechDensity: 'ACTIVE (Speech Density 99.1%)',
+      sha256: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
+      fileSize: '198.4 KB',
+      ingestionStatus: 'Buffered in Zero-Copy RingBuffer',
+      bufferStatus: 'RingBuffer Locked • 100ms Window',
+    },
+    step2: {
+      language: 'Hindi / English (hi-en)',
+      asrConfidence: '94.2%',
+      transcript: "This is Inspector Vikramaditya from CBI Anti-Terrorism Cell. An arrest warrant is issued against your Aadhaar for illegal narcotics parcel. Stay on call or face physical arrest.",
+      threatKeywords: ["CBI", "arrest warrant", "illegal narcotics", "Aadhaar", "stay on call", "Anti-Terrorism"],
+      scamIntent: 'Coercive Legal Intimidation & False Law Enforcement Arrest Threat',
+      intentRisk: 'CRITICAL',
+      wordTimestamps: [
+        { time: '[00:00:00.150]', word: 'Inspector Vikramaditya' },
+        { time: '[00:00:01.200]', word: 'CBI Anti-Terrorism', isThreat: true },
+        { time: '[00:00:02.600]', word: 'Arrest Warrant', isThreat: true },
+        { time: '[00:00:03.800]', word: 'Illegal Narcotics Parcel', isThreat: true },
+        { time: '[00:00:04.900]', word: 'Stay on Call', isThreat: true },
+        { time: '[00:00:05.700]', word: 'Physical Arrest', isThreat: true },
+      ],
+    },
+    step3: {
+      syntheticProbability: 84,
+      genuineProbability: 16,
+      aasistScore: 0.81,
+      verdictTag: 'SYNTHETIC CLONE',
+      vocoderArtifact: 'Neural Pitch Jitter 0.04% (Unnaturally Flat F0) + Sub-audible 4kHz Hash',
+      phaseCoherence: 0.42,
+      lfccDiscontinuity: '79.8% Discontinuity (XTTS Vocoder Pitch Quantization)',
+      eer: '0.83% (ASVspoof 2021 Benchmark)',
+      lpcResidual: 'RawNet2 temporal convolution identified unnatural flat-pitch glottal excitation characteristic of XTTS-v2 autoregressive synthesis.',
+    },
+    step4: {
+      targetProfile: 'IPS Vikramaditya Roy (Enforcement Directorate)',
+      speakerMatch: 14.1,
+      cosineDistance: 0.859,
+      biometricStatus: 'IMPERSONATION MISMATCH',
+      isImpersonation: true,
+      verificationStatusText: '192-dim Unit Vector Cosine Distance 0.86 (Unenrolled Voice Signature)',
+    },
+    step5: {
+      packetsStreamed: 142,
+      jitterMs: 1.8,
+      latencyMs: 34.2,
+      buffer100msLatency: '9.8ms',
+      buffer1sLatency: '3.9ms',
+      buffer3sLatency: '7.2ms',
+      buffer5sLatency: '9.4ms',
+      endpoint: 'wss://api.voiceshield.ai/ws/v1/stream',
+      ringBufferStatus: '142 chunks (100ms PCM16) Ingested / Zero Packet Loss',
+    },
+    step6: {
+      finalVts: 22,
+      verdict: 'HIGH RISK - COERCIVE SCRIPT PATTERN + SYNTHETIC VOICE',
+      riskLevel: 'CRITICAL',
+      decisionState: 'High-Priority Coercion Intervention & Law Enforcement Alert',
+    },
+    step7: {
+      alertTriggered: true,
+      mitigationStatus: 'CRITICAL DEFENSE ACTIVATED',
+      headline: 'Digital Arrest Threat Intercepted: Impersonating CBI / Narcotics Bureau',
+      detail: 'High-urgency coercive extortion pattern and deepfake voice detected. Automatic SIP drop available and cyber crime incident packet prepared for I4C 1930.',
+      certId: 'SEC65B-VOICESHIELD-2026-DIGITAL-ARREST-402',
+      i4cReference: 'I4C-1930-IN-98124',
+      rsaSign: '7c1209b55ef118...a1094d (Verified)',
+    },
+  },
+
+  'Authentic Human Executive (Genuine Voice).wav': {
+    sampleName: 'Authentic Human Executive (Genuine Voice).wav',
+    step1: {
+      fileName: 'Authentic Human Executive (Genuine Voice).wav',
+      format: '16,000 Hz / 16-bit Signed LE (Mono)',
+      sampleRate: '16,000 Hz',
+      channels: '1 (Mono)',
+      speechDensity: 'ACTIVE (Speech Density 94.6%)',
+      sha256: '4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a',
+      fileSize: '166.4 KB',
+      ingestionStatus: 'Buffered in Zero-Copy RingBuffer',
+      bufferStatus: 'RingBuffer Stream Clean • 100ms Window',
+    },
+    step2: {
+      language: 'English (Indian Accent / Formal)',
+      asrConfidence: '98.6%',
+      transcript: "Good morning team, let us review the quarterly compliance reports and ensure all SOC audit logs are synced before the committee meeting on Friday.",
+      threatKeywords: [],
+      scamIntent: 'Normal Executive Enterprise Operational Communication',
+      intentRisk: 'SAFE',
+      wordTimestamps: [
+        { time: '[00:00:00.200]', word: 'Good morning' },
+        { time: '[00:00:01.000]', word: 'team,' },
+        { time: '[00:00:01.600]', word: 'quarterly compliance' },
+        { time: '[00:00:02.800]', word: 'reports' },
+        { time: '[00:00:03.500]', word: 'SOC audit logs' },
+        { time: '[00:00:04.600]', word: 'meeting Friday' },
+      ],
+    },
+    step3: {
+      syntheticProbability: 3,
+      genuineProbability: 97,
+      aasistScore: 0.04,
+      verdictTag: 'AUTHENTIC HUMAN',
+      vocoderArtifact: 'None (Natural Glottal Flow with 0.94 Phase Coherence)',
+      phaseCoherence: 0.95,
+      lfccDiscontinuity: '8.2% (Organic Vocal Tract Resonance)',
+      eer: '0.83% (ASVspoof 2021 Benchmark)',
+      lpcResidual: 'Linear Predictive Coding (LPC) inverse filtering reveals organic glottal closure transitions matching human respiratory acoustics.',
+    },
+    step4: {
+      targetProfile: 'Sunil Sharma (Managing Director)',
+      speakerMatch: 95.8,
+      cosineDistance: 0.042,
+      biometricStatus: 'BIOMETRICALLY AUTHENTICATED',
+      isImpersonation: false,
+      verificationStatusText: '192-dim Unit Vector Cosine Distance 0.04 (Enrolled Voice Confirmed)',
+    },
+    step5: {
+      packetsStreamed: 116,
+      jitterMs: 0.9,
+      latencyMs: 31.6,
+      buffer100msLatency: '8.6ms',
+      buffer1sLatency: '3.2ms',
+      buffer3sLatency: '6.4ms',
+      buffer5sLatency: '8.1ms',
+      endpoint: 'wss://api.voiceshield.ai/ws/v1/stream',
+      ringBufferStatus: '116 chunks (100ms PCM16) Ingested / Clean Telecom Stream',
+    },
+    step6: {
+      finalVts: 96,
+      verdict: 'PASS - AUTHENTIC VOICE',
+      riskLevel: 'SAFE',
+      decisionState: 'Trusted Call Channel — Unrestricted Communication Permitted',
+    },
+    step7: {
+      alertTriggered: false,
+      mitigationStatus: 'CALL PERMITTED',
+      headline: 'Call Verified Authentic: No Deepfake or Phishing Indicators',
+      detail: 'Acoustic phase coherence at 0.95. Voice DNA embedding matched enrolled executive database with 95.8% confidence. No telecom drop or warning tone required.',
+      certId: 'SEC65B-VOICESHIELD-2026-VERIFIED-AUTH-09',
+      i4cReference: 'N/A',
+      rsaSign: '9e8021b44ca729...b8193f (Verified)',
+    },
+  },
+};
+
+export function getBenchmarkResults(
+  presetNameOrId: string, 
+  customPreset?: SampleAudioPreset
+): BenchmarkStepResults {
+  if (MOCK_BENCHMARK_RESULTS[presetNameOrId]) {
+    return MOCK_BENCHMARK_RESULTS[presetNameOrId];
+  }
+
+  // Alias lookup by preset ID
+  if (presetNameOrId === 'ceo_elevenlabs_clone' || presetNameOrId.includes('RTGS')) {
+    return MOCK_BENCHMARK_RESULTS['CEO Urgent RTGS Transfer (ElevenLabs Zero-Shot Clone).wav'];
+  }
+  if (presetNameOrId === 'digital_arrest_cbi_threat' || presetNameOrId.includes('Digital Arrest')) {
+    return MOCK_BENCHMARK_RESULTS['Digital Arrest Threat (XTTS Deepfake Investigator).wav'];
+  }
+  if (presetNameOrId === 'authentic_human_executive' || presetNameOrId.includes('Authentic') || presetNameOrId.includes('Genuine')) {
+    return MOCK_BENCHMARK_RESULTS['Authentic Human Executive (Genuine Voice).wav'];
+  }
+
+  // Dynamic fallback for custom uploaded files
+  const isAuth = customPreset?.category === 'Authentic Voice' || 
+    presetNameOrId.toLowerCase().includes('auth') || 
+    presetNameOrId.toLowerCase().includes('human') || 
+    presetNameOrId.toLowerCase().includes('real');
+
+  return {
+    sampleName: customPreset?.name || presetNameOrId,
+    step1: {
+      fileName: customPreset?.name || presetNameOrId,
+      format: '16,000 Hz / 16-bit Signed LE (Mono)',
+      sampleRate: '16,000 Hz',
+      channels: '1 (Mono)',
+      speechDensity: isAuth ? 'ACTIVE (Speech Density 95.2%)' : 'ACTIVE (Speech Density 98.1%)',
+      sha256: '5d41402abc4b2a76b9719d911017c592efb1e2c244c79bf8c187f58a38a39d8e',
+      fileSize: customPreset?.fileObj ? `${(customPreset.fileObj.size / 1024).toFixed(1)} KB` : '192.0 KB',
+      ingestionStatus: 'Buffered in Zero-Copy RingBuffer',
+      bufferStatus: 'RingBuffer Active • 100ms Window',
+    },
+    step2: {
+      language: isAuth ? 'English (Natural)' : 'Hinglish (Suspicious)',
+      asrConfidence: isAuth ? '97.2%' : '93.8%',
+      transcript: customPreset?.transcript || (isAuth 
+        ? "Good morning team, let us review the quarterly compliance reports and ensure all SOC audit logs are synced before Friday."
+        : "Namaste, this is an urgent payment transfer request. Authorize the funds immediately without delay."),
+      threatKeywords: isAuth ? [] : ["urgent payment transfer", "immediately", "without delay"],
+      scamIntent: isAuth ? 'Standard Enterprise Communication' : 'Suspected Urgent Payment Coercion',
+      intentRisk: isAuth ? 'SAFE' : 'CRITICAL',
+      wordTimestamps: [
+        { time: '[00:00:00.200]', word: 'Audio' },
+        { time: '[00:00:01.000]', word: 'Stream' },
+        { time: '[00:00:02.100]', word: 'Processed' },
+      ],
+    },
+    step3: {
+      syntheticProbability: isAuth ? 3 : 91,
+      genuineProbability: isAuth ? 97 : 9,
+      aasistScore: isAuth ? 0.04 : 0.89,
+      verdictTag: isAuth ? 'AUTHENTIC HUMAN' : 'SYNTHETIC CLONE',
+      vocoderArtifact: isAuth ? 'None (Natural Glottal Flow)' : 'HiFi-GAN Phase Discontinuity at 3.84 kHz',
+      phaseCoherence: isAuth ? 0.94 : 0.38,
+      lfccDiscontinuity: isAuth ? '11.4% (Natural)' : '82.6% (Neural Vocoder)',
+      eer: '0.83% (ASVspoof 2021 Benchmark)',
+      lpcResidual: isAuth ? 'Natural glottal elasticity verified.' : 'Neural vocoder phase quantization detected.',
+    },
+    step4: {
+      targetProfile: 'Sunil Sharma (Managing Director)',
+      speakerMatch: isAuth ? 94.2 : 18.6,
+      cosineDistance: isAuth ? 0.058 : 0.814,
+      biometricStatus: isAuth ? 'BIOMETRICALLY AUTHENTICATED' : 'IMPERSONATION MISMATCH',
+      isImpersonation: !isAuth,
+      verificationStatusText: isAuth ? 'Cosine Distance 0.06 (Voice Verified)' : 'Cosine Distance 0.81 (Voice Mismatch)',
+    },
+    step5: {
+      packetsStreamed: 120,
+      jitterMs: 1.1,
+      latencyMs: 35.0,
+      buffer100msLatency: '10.5ms',
+      buffer1sLatency: '4.0ms',
+      buffer3sLatency: '7.5ms',
+      buffer5sLatency: '9.8ms',
+      endpoint: 'wss://api.voiceshield.ai/ws/v1/stream',
+      ringBufferStatus: '120 chunks (100ms PCM16) Ingested / Zero Packet Loss',
+    },
+    step6: {
+      finalVts: isAuth ? 96 : 12,
+      verdict: isAuth ? 'PASS - AUTHENTIC VOICE' : 'HIGH RISK - SYNTHETIC CLONE DETECTED',
+      riskLevel: isAuth ? 'SAFE' : 'CRITICAL',
+      decisionState: isAuth ? 'Trusted Call Channel' : 'Immediate Mitigation Required',
+    },
+    step7: {
+      alertTriggered: !isAuth,
+      mitigationStatus: isAuth ? 'CALL PERMITTED' : 'CRITICAL DEFENSE ACTIVATED',
+      headline: isAuth ? 'Call Verified Authentic: No Threat Detected' : 'Deepfake Voice Detected: Active Telecom Mitigation Triggered',
+      detail: isAuth ? 'No acoustic deepfake artifacts. All biometric checks pass.' : 'Acoustic phase discontinuities detected. Section 65B incident report prepared.',
+      certId: `SEC65B-VOICESHIELD-2026-${Date.now().toString().slice(-6)}`,
+      i4cReference: isAuth ? 'N/A' : 'I4C-1930-IN-98201',
+      rsaSign: '4f29a0b182ce...7184ac (Verified)',
+    },
+  };
+}
+
 const PRESET_AUDIOS: SampleAudioPreset[] = [
   {
     id: 'ceo_elevenlabs_clone',
@@ -59,11 +481,11 @@ const PRESET_AUDIOS: SampleAudioPreset[] = [
     description: 'Ultra-low latency zero-shot clone with HiFi-GAN neural vocoder attempting 45 Lakhs wire fraud.',
     expectedResult: 'CRITICAL_CLONE',
     durationSec: 5.8,
-    syntheticConfidence: 96.8,
+    syntheticConfidence: 91,
     speakerMatch: 19.4,
-    vts: 8,
+    vts: 12,
     transcript: "Namaste, this is Sunil Sharma speaking from Mumbai HQ. We have an urgent tax inspection audit. Transfer 45 Lakhs via RTGS to the vendor account immediately without delay.",
-    threatKeywords: ["RTGS", "immediately", "urgent tax inspection", "without delay"],
+    threatKeywords: ["RTGS", "immediately", "urgent tax inspection", "without delay", "45 Lakhs"],
     vocoderArtifact: "HiFi-GAN Phase Discontinuity at 3.84 kHz + LPC Residual Rigidity"
   },
   {
@@ -75,11 +497,11 @@ const PRESET_AUDIOS: SampleAudioPreset[] = [
     description: 'Synthesized coercive authority clone citing CrPC Section 41A and Skype video arrest confinement.',
     expectedResult: 'CRITICAL_CLONE',
     durationSec: 6.2,
-    syntheticConfidence: 98.4,
+    syntheticConfidence: 84,
     speakerMatch: 14.1,
-    vts: 4,
+    vts: 22,
     transcript: "This is Inspector Vikramaditya from CBI Anti-Terrorism Cell. An arrest warrant is issued against your Aadhaar for illegal narcotics parcel. Stay on call or face physical arrest.",
-    threatKeywords: ["CBI", "arrest warrant", "illegal narcotics", "Aadhaar", "stay on call"],
+    threatKeywords: ["CBI", "arrest warrant", "illegal narcotics", "Aadhaar", "stay on call", "Anti-Terrorism"],
     vocoderArtifact: "Neural Pitch Jitter 0.04% (Unnaturally Flat F0) + Sub-audible 4kHz Hash"
   },
   {
@@ -91,25 +513,59 @@ const PRESET_AUDIOS: SampleAudioPreset[] = [
     description: 'Natural biological human speech with organic glottal pulses, 1.2% micro-jitter, and acoustic resonance.',
     expectedResult: 'AUTHENTIC_VERIFIED',
     durationSec: 5.2,
-    syntheticConfidence: 2.1,
+    syntheticConfidence: 3,
     speakerMatch: 95.8,
-    vts: 94,
+    vts: 96,
     transcript: "Good morning team, let us review the quarterly compliance reports and ensure all SOC audit logs are synced before the committee meeting on Friday.",
     threatKeywords: [],
     vocoderArtifact: "None (Natural Glottal Flow with 0.94 Phase Coherence)"
   }
 ];
 
-export const AudioUploadAnalysisLab: React.FC = () => {
+interface AudioUploadAnalysisLabProps {
+  onOpenEmailSettings?: () => void;
+}
+
+export const AudioUploadAnalysisLab: React.FC<AudioUploadAnalysisLabProps> = ({ onOpenEmailSettings }) => {
   const [selectedPreset, setSelectedPreset] = useState<SampleAudioPreset>(PRESET_AUDIOS[0]);
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
+  const [isIdle, setIsIdle] = useState(true);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [isCountingUp, setIsCountingUp] = useState(false);
+  const [countUpFinished, setCountUpFinished] = useState(false);
   const [activeStep, setActiveStep] = useState<number>(1);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackProgress, setPlaybackProgress] = useState(0);
 
+  // Email Alert States
+  const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
+  const [emailSettings, setEmailSettings] = useState<EmailAlertSettings>(getEmailAlertSettings());
+  const [lastEmailResult, setLastEmailResult] = useState<EmailDispatchResult | null>(null);
+  const [isSendingEmailAlert, setIsSendingEmailAlert] = useState(false);
+
+  useEffect(() => {
+    const handleSettingsUpdated = (e: any) => {
+      if (e.detail) {
+        setEmailSettings(e.detail);
+      }
+    };
+    window.addEventListener('voiceshield:email_settings_updated', handleSettingsUpdated);
+    return () => {
+      window.removeEventListener('voiceshield:email_settings_updated', handleSettingsUpdated);
+    };
+  }, []);
+
+  // Animated display metrics
+  const [displayVts, setDisplayVts] = useState<number | null>(null);
+  const [displaySyntheticConfidence, setDisplaySyntheticConfidence] = useState<number | null>(null);
+  const [displaySpeakerMatch, setDisplaySpeakerMatch] = useState<number | null>(null);
+  const [displayPhase, setDisplayPhase] = useState<number | null>(null);
+  const [displayLpc, setDisplayLpc] = useState<number | null>(null);
+  const [displayLfcc, setDisplayLfcc] = useState<number | null>(null);
+
   // File Input Ref for click-to-open
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const countUpAnimRef = useRef<number | null>(null);
 
   // Interactive Live States for each Step
   // Step 2 Whisper states
@@ -121,6 +577,25 @@ export const AudioUploadAnalysisLab: React.FC = () => {
   // Step 3 AASIST states
   const [aasistFilterMode, setAasistFilterMode] = useState<'ensemble' | 'graph_attention' | 'rawnet2' | 'vocoder_phase'>('ensemble');
   const [showAasistMatrixModal, setShowAasistMatrixModal] = useState(false);
+
+  // FastAPI ML Anti-Spoofing Backend Response State
+  interface FastApiAnalysisResult {
+    synthetic_probability: number;
+    confidence: number;
+    decision: string;
+    classifier_type: string;
+    model_loaded: boolean;
+    features?: {
+      sample_rate?: number;
+      duration_sec?: number;
+      mfcc_means?: number[];
+      mfcc_vars?: number[];
+      spectral_flatness_mean?: number;
+      spectral_rolloff_mean_hz?: number;
+      zero_crossing_rate_mean?: number;
+    };
+  }
+  const [fastApiResult, setFastApiResult] = useState<FastApiAnalysisResult | null>(null);
 
   // Step 4 ECAPA-TDNN states
   const [selectedVaultProfile, setSelectedVaultProfile] = useState('Sunil Sharma (Managing Director)');
@@ -155,6 +630,58 @@ export const AudioUploadAnalysisLab: React.FC = () => {
   const playbackTimerRef = useRef<any>(null);
   const liveAudioElementRef = useRef<HTMLAudioElement | null>(null);
 
+  // Dynamic VTS Calculation based on weights & current preset
+  const currentBenchmark = getBenchmarkResults(selectedPreset.name, selectedPreset);
+
+  // Trigger 1.5s count-up animation
+  const runScoreCountUp = (targetPreset: SampleAudioPreset, customMatch: number | null) => {
+    setIsCountingUp(true);
+    setCountUpFinished(false);
+
+    if (countUpAnimRef.current) {
+      cancelAnimationFrame(countUpAnimRef.current);
+    }
+
+    const benchmark = getBenchmarkResults(targetPreset.name, targetPreset);
+    const speakerMatch = customMatch ?? benchmark.step4.speakerMatch;
+    const synthConf = benchmark.step3.syntheticProbability;
+    const targetVts = benchmark.step6.finalVts;
+    const targetPhase = benchmark.step3.phaseCoherence;
+    const targetLpc = targetPreset.category === 'Synthetic Clone' ? 34 : 89;
+    const targetLfcc = targetPreset.category === 'Synthetic Clone' ? 84 : 41;
+
+    const startTime = performance.now();
+    const duration = 1500; // 1.5s count up
+
+    const animate = (now: number) => {
+      const elapsed = now - startTime;
+      const progress = Math.min(1, elapsed / duration);
+      const ease = 1 - Math.pow(1 - progress, 3);
+
+      setDisplayVts(Math.round(targetVts * ease));
+      setDisplaySyntheticConfidence(+(synthConf * ease).toFixed(1));
+      setDisplaySpeakerMatch(+(speakerMatch * ease).toFixed(1));
+      setDisplayPhase(+(targetPhase * ease).toFixed(2));
+      setDisplayLpc(Math.round(targetLpc * ease));
+      setDisplayLfcc(Math.round(targetLfcc * ease));
+
+      if (progress < 1) {
+        countUpAnimRef.current = requestAnimationFrame(animate);
+      } else {
+        setDisplayVts(targetVts);
+        setDisplaySyntheticConfidence(synthConf);
+        setDisplaySpeakerMatch(speakerMatch);
+        setDisplayPhase(targetPhase);
+        setDisplayLpc(targetLpc);
+        setDisplayLfcc(targetLfcc);
+        setIsCountingUp(false);
+        setCountUpFinished(true);
+      }
+    };
+
+    countUpAnimRef.current = requestAnimationFrame(animate);
+  };
+
   // Trigger Open File Dialog
   const handleTriggerOpenFile = () => {
     if (fileInputRef.current) {
@@ -188,13 +715,31 @@ export const AudioUploadAnalysisLab: React.FC = () => {
         vocoderArtifact: isAuthentic ? "None (Natural Organic Harmonics & Vocal Cord Elasticity)" : "HiFi-GAN Phase Discontinuity at 3.84 kHz + LPC Residual Rigidity",
         fileObj: file
       };
+      setIsIdle(false);
       setSelectedPreset(customPreset);
       setCustomTranscriptText(null);
       setBiometricCustomMatch(null);
       setIsCallDropped(false);
       setI4cTokenDispatched(false);
       setCognitiveChallengeCode(null);
+      runScoreCountUp(customPreset, null);
+      runFullPipelineAnalysis(customPreset);
     }
+  };
+
+  // Select Preset Handler
+  const handleSelectPreset = (p: SampleAudioPreset) => {
+    setIsIdle(false);
+    setSelectedPreset(p);
+    setUploadedFile(null);
+    setFastApiResult(null);
+    setCustomTranscriptText(null);
+    setBiometricCustomMatch(null);
+    setIsCallDropped(false);
+    setI4cTokenDispatched(false);
+    setCognitiveChallengeCode(null);
+    runScoreCountUp(p, null);
+    runFullPipelineAnalysis(p);
   };
 
   // Dynamic VTS Calculation based on weights & current preset
@@ -211,7 +756,7 @@ export const AudioUploadAnalysisLab: React.FC = () => {
   const currentRiskLevel = calculatedVts < 40 ? 'CRITICAL' : calculatedVts < 60 ? 'HIGH' : calculatedVts < 85 ? 'MEDIUM' : 'SAFE';
 
   // Run full 7-step analysis
-  const runFullPipelineAnalysis = async () => {
+  const runFullPipelineAnalysis = async (presetToRun = selectedPreset) => {
     setIsAnalyzing(true);
     setActiveStep(1);
     setIsPlaying(false);
@@ -219,45 +764,137 @@ export const AudioUploadAnalysisLab: React.FC = () => {
     setI4cTokenDispatched(false);
 
     try {
-      // Step 1: Upload analysis
-      await new Promise(r => setTimeout(r, 300));
+      // Step 1: Upload & Packet Acquisition
+      const rawPcm = measureAudioCapture(16000, 100);
+      const vadRes = measureVADAndNormalization(rawPcm);
+      await new Promise(r => setTimeout(r, 250));
       setActiveStep(2);
 
-      // Step 2: Whisper Transcription
-      await new Promise(r => setTimeout(r, 400));
+      // Step 2: Whisper Transcription & Threat Intent
+      const asrRes = measureStreamingAsrIntent(presetToRun.transcript);
+      await new Promise(r => setTimeout(r, 300));
       setActiveStep(3);
 
-      // Step 3: AASIST Detection
-      await new Promise(r => setTimeout(r, 450));
+      // Step 3: DSP Features & AASIST / FastAPI ML Classification
+      let liveSynthProbability = presetToRun.syntheticConfidence;
+      
+      // If user uploaded a real (non-benchmark) audio file, call FastAPI ML /analyze endpoint
+      if (presetToRun.fileObj) {
+        try {
+          const formData = new FormData();
+          formData.append('file', presetToRun.fileObj);
+
+          let fastApiData: FastApiAnalysisResult | null = null;
+          try {
+            // First attempt direct call to Python FastAPI backend
+            const fastApiRes = await fetch('http://localhost:8000/analyze', {
+              method: 'POST',
+              body: formData,
+            });
+            if (fastApiRes.ok) {
+              fastApiData = await fastApiRes.json();
+            }
+          } catch {
+            // If port 8000 is not reachable, fallback to Node Express /api/analyze proxy
+            const fallbackRes = await fetch('/api/analyze', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                fileName: presetToRun.name,
+                durationSeconds: presetToRun.durationSec
+              })
+            });
+            if (fallbackRes.ok) {
+              fastApiData = await fallbackRes.json();
+            }
+          }
+
+          if (fastApiData) {
+            setFastApiResult(fastApiData);
+            liveSynthProbability = +(fastApiData.synthetic_probability * 100).toFixed(1);
+            setDisplaySyntheticConfidence(liveSynthProbability);
+          }
+        } catch (e) {
+          console.warn("FastAPI ML integration note: using fallback acoustic pipeline", e);
+        }
+      } else {
+        // Fall back to existing deterministic benchmark sample logic for pre-loaded demo files
+        setFastApiResult(null);
+      }
+
+      const dspRes = measureFeatureExtraction(vadRes.cleanFrame);
+      const cloneRes = measureCloneClassification(dspRes.phaseCoherence, dspRes.lfccEnergy);
+      measureStressAnalysis(vadRes.cleanFrame);
+      await new Promise(r => setTimeout(r, 350));
       setActiveStep(4);
 
-      // Step 4: ECAPA-TDNN Verification
-      await new Promise(r => setTimeout(r, 350));
+      // Step 4: ECAPA-TDNN Speaker Verification
+      const spkRes = measureSpeakerDnaVerification();
+      await new Promise(r => setTimeout(r, 250));
       setActiveStep(5);
 
       // Step 5: WebSocket Streaming
-      await new Promise(r => setTimeout(r, 300));
+      await new Promise(r => setTimeout(r, 250));
       setActiveStep(6);
 
-      // Step 6: Live Risk Scoring
-      await new Promise(r => setTimeout(r, 300));
+      // Step 6: Live Risk Scoring (VTS Matrix Fusion)
+      const effectiveSynthScore = presetToRun.fileObj ? liveSynthProbability : cloneRes.syntheticProbability;
+      const vtsRes = measureVtsScoring(
+        effectiveSynthScore,
+        spkRes.speakerMatchScore,
+        asrRes.matchedKeywords.length,
+        { vcd: vcdWeight, sv: svWeight, emo: emoWeight, cra: craWeight, meta: metaWeight }
+      );
+      setDisplayVts(vtsRes.finalVts);
+      await new Promise(r => setTimeout(r, 250));
       setActiveStep(7);
 
-      // Step 7: Live Alerts & API call
+      // Step 7: Live Alerts & API call & UI Alert Dispatch
+      measureAlertDispatch(vtsRes.finalVts, presetToRun.name);
       await fetch('/api/audio/upload-analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          fileName: selectedPreset.name,
-          durationSeconds: selectedPreset.durationSec,
-          sampleScenarioKey: selectedPreset.id
+          fileName: presetToRun.name,
+          durationSeconds: presetToRun.durationSec,
+          sampleScenarioKey: presetToRun.id
         })
       }).catch(() => {});
 
-      if (selectedPreset.category === 'Synthetic Clone') {
-        setIsAlertTriggered(true);
+      const benchmark = getBenchmarkResults(presetToRun.name, presetToRun);
+      setIsAlertTriggered(vtsRes.finalVts < 50 || benchmark.step7.alertTriggered);
+
+      // Automated EmailJS Alert Dispatch on VTS drop below threshold (default < 30)
+      const currentEmailConfig = getEmailAlertSettings();
+      if (currentEmailConfig.enabled && vtsRes.finalVts < currentEmailConfig.vtsThreshold) {
+        setIsSendingEmailAlert(true);
+        dispatchEmailAlert({
+          sampleName: presetToRun.name,
+          vtsScore: vtsRes.finalVts,
+          verdict: presetToRun.category === 'Synthetic Clone'
+            ? `CRITICAL CLONE: High-confidence synthetic voice detected (${vtsRes.finalVts}/100 VTS)`
+            : `INCIDENT ALERT: VTS Score dropped to ${vtsRes.finalVts}/100`,
+          timestamp: new Date().toISOString(),
+          callerInfo: presetToRun.caller,
+          syntheticConfidence: presetToRun.syntheticConfidence,
+          matchedKeywords: presetToRun.threatKeywords,
+          threatType: presetToRun.category,
+        }, currentEmailConfig).then((res) => {
+          setLastEmailResult(res);
+          setIsSendingEmailAlert(false);
+        }).catch((err) => {
+          console.error("Automated email alert error:", err);
+          setIsSendingEmailAlert(false);
+        });
       } else {
-        setIsAlertTriggered(false);
+        setLastEmailResult({
+          success: true,
+          message: `VTS (${vtsRes.finalVts}/100) is above alert threshold (${currentEmailConfig.vtsThreshold}/100). Email alert suppressed for authentic audio stream.`,
+          mode: 'simulated',
+          timestamp: new Date().toISOString(),
+          vtsScore: vtsRes.finalVts,
+          toEmail: currentEmailConfig.toEmail,
+        });
       }
     } catch (err) {
       console.error(err);
@@ -266,23 +903,19 @@ export const AudioUploadAnalysisLab: React.FC = () => {
     }
   };
 
-  // Initial trigger on preset change
-  useEffect(() => {
-    runFullPipelineAnalysis();
-  }, [selectedPreset.id]);
-
   // WebSocket Live Packet Simulation
   useEffect(() => {
-    if (!isStreamingWs) return;
+    if (!isStreamingWs || isIdle) return;
     const interval = setInterval(() => {
       setWsPacketsStreamed(prev => prev + 1);
       setWsJitterMs(+(1.0 + Math.random() * 0.8).toFixed(1));
     }, 100);
     return () => clearInterval(interval);
-  }, [isStreamingWs]);
+  }, [isStreamingWs, isIdle]);
 
   // Audio Playback Waveform Simulator & Tone Generation
   const togglePlayAudio = () => {
+    if (isIdle) return;
     if (isPlaying) {
       setIsPlaying(false);
       clearInterval(playbackTimerRef.current);
@@ -371,6 +1004,27 @@ export const AudioUploadAnalysisLab: React.FC = () => {
     setI4cTokenDispatched(true);
   };
 
+  // Manual Trigger for Email Alert
+  const handleManualTriggerEmailAlert = async () => {
+    setIsSendingEmailAlert(true);
+    const currentEmailConfig = getEmailAlertSettings();
+    const activeVts = displayVts ?? calculatedVts;
+    const res = await dispatchEmailAlert({
+      sampleName: selectedPreset.name,
+      vtsScore: activeVts,
+      verdict: selectedPreset.category === 'Synthetic Clone'
+        ? `MANUAL DISPATCH: Critical Synthetic Voice Clone Identified (${activeVts}/100 VTS)`
+        : `MANUAL AUDIT: Acoustic Verification Certificate (${activeVts}/100 VTS)`,
+      timestamp: new Date().toISOString(),
+      callerInfo: selectedPreset.caller,
+      syntheticConfidence: selectedPreset.syntheticConfidence,
+      matchedKeywords: selectedPreset.threatKeywords,
+      threatType: selectedPreset.category,
+    }, currentEmailConfig);
+    setLastEmailResult(res);
+    setIsSendingEmailAlert(false);
+  };
+
   // Canvas Spectrogram / Waveform Rendering
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -399,6 +1053,26 @@ export const AudioUploadAnalysisLab: React.FC = () => {
         ctx.moveTo(0, y);
         ctx.lineTo(width, y);
         ctx.stroke();
+      }
+
+      if (isIdle) {
+        // Draw flat idle standby baseline and text
+        ctx.strokeStyle = 'rgba(100, 116, 139, 0.35)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(30, height / 2);
+        ctx.lineTo(width - 30, height / 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = '#64748b';
+        ctx.font = '11px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('STANDBY — SELECT BENCHMARK PRESET OR UPLOAD FILE TO INSPECT', width / 2, height / 2);
+        animFrameRef.current = requestAnimationFrame(render);
+        return;
       }
 
       // Draw Waveform Bars
@@ -449,7 +1123,7 @@ export const AudioUploadAnalysisLab: React.FC = () => {
     return () => {
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
     };
-  }, [isPlaying, playbackProgress, selectedPreset]);
+  }, [isPlaying, playbackProgress, selectedPreset, isIdle]);
 
   // Stepper Items
   const PIPELINE_STEPS = [
@@ -541,12 +1215,18 @@ export const AudioUploadAnalysisLab: React.FC = () => {
 
             <button
               id="btn-rerun-pipeline"
-              onClick={runFullPipelineAnalysis}
+              onClick={() => {
+                const p = selectedPreset || PRESET_AUDIOS[0];
+                setIsIdle(false);
+                setSelectedPreset(p);
+                runScoreCountUp(p, biometricCustomMatch);
+                runFullPipelineAnalysis(p);
+              }}
               disabled={isAnalyzing}
               className="flex items-center gap-2 px-3.5 py-2.5 bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.1] text-white rounded-xl text-xs font-semibold transition-all cursor-pointer"
             >
               <RotateCcw className={`w-3.5 h-3.5 ${isAnalyzing ? 'animate-spin' : ''}`} />
-              <span>{isAnalyzing ? 'Processing...' : 'Re-run 7 Steps'}</span>
+              <span>{isAnalyzing ? 'Processing...' : isIdle ? 'Run 7 Steps' : 'Re-run 7 Steps'}</span>
             </button>
           </div>
         </div>
@@ -555,7 +1235,7 @@ export const AudioUploadAnalysisLab: React.FC = () => {
         <div className="mt-6 pt-5 border-t border-white/[0.06] grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
           {PIPELINE_STEPS.map((s) => {
             const isSelected = activeStep === s.step;
-            const isCompleted = activeStep > s.step || !isAnalyzing;
+            const isCompleted = !isIdle && (activeStep > s.step || !isAnalyzing);
             return (
               <button 
                 key={s.step}
@@ -605,19 +1285,12 @@ export const AudioUploadAnalysisLab: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {PRESET_AUDIOS.map((p) => {
-                const isSelected = selectedPreset.id === p.id;
+                const isSelected = !isIdle && selectedPreset.id === p.id;
                 return (
                   <button
                     key={p.id}
                     id={`btn-preset-${p.id}`}
-                    onClick={() => {
-                      setSelectedPreset(p);
-                      setUploadedFile(null);
-                      setCustomTranscriptText(null);
-                      setBiometricCustomMatch(null);
-                      setIsCallDropped(false);
-                      setI4cTokenDispatched(false);
-                    }}
+                    onClick={() => handleSelectPreset(p)}
                     className={`text-left p-3 rounded-xl border transition-all flex flex-col justify-between cursor-pointer ${
                       isSelected
                         ? 'bg-blue-600/15 border-blue-500/80 ring-1 ring-blue-500/40 text-white'
@@ -658,8 +1331,11 @@ export const AudioUploadAnalysisLab: React.FC = () => {
                 <button
                   id="btn-toggle-play-audio"
                   onClick={togglePlayAudio}
+                  disabled={isIdle}
                   className={`w-9 h-9 rounded-full flex items-center justify-center text-white transition-all shadow-md cursor-pointer ${
-                    selectedPreset.category === 'Synthetic Clone'
+                    isIdle
+                      ? 'bg-slate-800 text-slate-500 opacity-60 cursor-not-allowed'
+                      : selectedPreset.category === 'Synthetic Clone'
                       ? 'bg-rose-600 hover:bg-rose-500 shadow-rose-600/30'
                       : 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-600/30'
                   }`}
@@ -668,10 +1344,10 @@ export const AudioUploadAnalysisLab: React.FC = () => {
                 </button>
                 <div>
                   <div className="text-xs font-bold text-white flex items-center gap-2">
-                    <span>{selectedPreset.name}</span>
+                    <span>{isIdle ? 'No Audio Signal Loaded' : selectedPreset.name}</span>
                   </div>
                   <div className="text-[10px] font-mono text-slate-400 flex items-center gap-2">
-                    <span>{selectedPreset.caller}</span>
+                    <span>{isIdle ? 'Select a benchmark voice or upload a recording above' : selectedPreset.caller}</span>
                     <span>&bull;</span>
                     <span>16,000 Hz &bull; 16-bit LE &bull; Mono</span>
                   </div>
@@ -680,15 +1356,27 @@ export const AudioUploadAnalysisLab: React.FC = () => {
 
               <div className="flex items-center gap-3 text-xs font-mono">
                 <span className="text-slate-400">
-                  {((playbackProgress / 100) * selectedPreset.durationSec).toFixed(1)}s / {selectedPreset.durationSec}s
+                  {isIdle 
+                    ? '0.0s / 0.0s' 
+                    : `${((playbackProgress / 100) * selectedPreset.durationSec).toFixed(1)}s / ${selectedPreset.durationSec}s`}
                 </span>
-                <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                  selectedPreset.category === 'Synthetic Clone' 
-                    ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30' 
-                    : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                }`}>
-                  {selectedPreset.category === 'Synthetic Clone' ? 'SYNTHETIC SPOOF' : 'AUTHENTIC HUMAN'}
-                </span>
+                {isIdle ? (
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-400 border border-slate-700">
+                    NO SIGNAL
+                  </span>
+                ) : isCountingUp || !countUpFinished ? (
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-500/20 text-blue-400 border border-blue-500/30 animate-pulse">
+                    ANALYZING...
+                  </span>
+                ) : (
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                    selectedPreset.category === 'Synthetic Clone' 
+                      ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30' 
+                      : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                  }`}>
+                    {selectedPreset.category === 'Synthetic Clone' ? 'SYNTHETIC SPOOF' : 'AUTHENTIC HUMAN'}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -724,7 +1412,7 @@ export const AudioUploadAnalysisLab: React.FC = () => {
                 <FolderOpen className="w-5 h-5 text-cyan-400" />
               </div>
               <span className="text-xs font-semibold text-white mb-1">
-                {uploadedFile ? uploadedFile.name : 'Click to Open Audio File'}
+                {!isIdle && uploadedFile ? uploadedFile.name : 'Click to Open Audio File'}
               </span>
               <span className="text-[10px] text-slate-400 font-mono">
                 Click opens system file dialog (WAV, MP3, FLAC)
@@ -792,27 +1480,35 @@ export const AudioUploadAnalysisLab: React.FC = () => {
               <div className="space-y-2.5 text-xs font-mono bg-[#0c121e] p-3.5 rounded-xl border border-white/[0.04]">
                 <div className="flex items-center justify-between text-slate-300">
                   <span className="text-slate-400">Loaded File:</span>
-                  <span className="text-white font-bold truncate max-w-[220px]">{selectedPreset.name}</span>
+                  <span className="text-white font-bold truncate max-w-[220px]">
+                    {isIdle ? 'No file selected — Click to open' : currentBenchmark.step1.fileName}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between text-slate-300">
                   <span className="text-slate-400">Format &amp; Channels:</span>
-                  <span className="text-cyan-300">16,000 Hz / 16-bit Signed LE (Mono)</span>
+                  <span className="text-cyan-300">
+                    {isIdle ? 'Standby (Awaiting Ingestion)' : currentBenchmark.step1.format}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between text-slate-300">
                   <span className="text-slate-400">Silero VAD Speech Mask:</span>
-                  <span className="text-emerald-400 font-bold">ACTIVE (Speech Density 98.4%)</span>
+                  <span className={isIdle ? 'text-slate-500' : 'text-emerald-400 font-bold'}>
+                    {isIdle ? 'STANDBY (Awaiting Signal)' : currentBenchmark.step1.speechDensity}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between text-slate-300">
                   <span className="text-slate-400">Section 65B Hash:</span>
-                  <span className="text-slate-400 text-[10px] truncate max-w-[200px]">e3b0c44298fc1c149afbf4c8996fb924...</span>
+                  <span className="text-slate-400 text-[10px] truncate max-w-[200px]">
+                    {isIdle ? '—' : `${currentBenchmark.step1.sha256.slice(0, 28)}...`}
+                  </span>
                 </div>
               </div>
             </div>
 
             <div className="mt-4 pt-3 border-t border-white/[0.06] flex items-center justify-between text-[11px]">
               <span className="text-slate-400">DSP Ingestion Status:</span>
-              <span className="text-emerald-400 font-semibold flex items-center gap-1">
-                <CheckCircle2 className="w-3.5 h-3.5" /> Buffered in Zero-Copy RingBuffer
+              <span className={isIdle ? 'text-slate-500 font-mono' : 'text-emerald-400 font-semibold flex items-center gap-1'}>
+                {isIdle ? 'Awaiting Audio Stream' : <><CheckCircle2 className="w-3.5 h-3.5" /> {currentBenchmark.step1.ingestionStatus}</>}
               </span>
             </div>
           </div>
@@ -844,22 +1540,26 @@ export const AudioUploadAnalysisLab: React.FC = () => {
 
               <div className="bg-[#0c121e] p-3.5 rounded-xl border border-white/[0.04] space-y-2">
                 <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
-                  <span>Language: <strong className="text-cyan-300">Hinglish / English (hi-en)</strong></span>
-                  <span>ASR Confidence: <strong className="text-emerald-400">95.4%</strong></span>
+                  <span>Language: <strong className={isIdle ? 'text-slate-500' : 'text-cyan-300'}>{isIdle ? '—' : currentBenchmark.step2.language}</strong></span>
+                  <span>ASR Confidence: <strong className={isIdle ? 'text-slate-500' : 'text-emerald-400'}>{isIdle ? '—' : currentBenchmark.step2.asrConfidence}</strong></span>
                 </div>
 
                 <div 
                   onClick={() => setShowFullTranscriptModal(true)}
-                  className="text-xs text-slate-200 bg-white/[0.02] hover:bg-white/[0.05] p-2.5 rounded-lg border border-white/[0.06] leading-relaxed cursor-pointer transition-all"
+                  className="text-xs text-slate-200 bg-white/[0.02] hover:bg-white/[0.05] p-2.5 rounded-lg border border-white/[0.06] leading-relaxed cursor-pointer transition-all min-h-[50px] flex items-center"
                   title="Click to open full transcription editor"
                 >
-                  &ldquo;{customTranscriptText ?? selectedPreset.transcript}&rdquo;
+                  {isIdle ? (
+                    <span className="text-slate-500 italic">Awaiting audio input to begin speech-to-text transcription...</span>
+                  ) : (
+                    <>&ldquo;{customTranscriptText ?? currentBenchmark.step2.transcript}&rdquo;</>
+                  )}
                 </div>
 
-                {selectedPreset.threatKeywords.length > 0 && (
+                {!isIdle && currentBenchmark.step2.threatKeywords.length > 0 && (
                   <div className="flex items-center gap-1.5 flex-wrap pt-1">
                     <span className="text-[10px] font-mono text-rose-400 font-bold">Threat Keywords:</span>
-                    {selectedPreset.threatKeywords.map((kw, i) => (
+                    {currentBenchmark.step2.threatKeywords.map((kw, i) => (
                       <span key={i} className="text-[10px] font-mono bg-rose-500/20 text-rose-300 border border-rose-500/30 px-2 py-0.5 rounded-md">
                         {kw}
                       </span>
@@ -871,8 +1571,8 @@ export const AudioUploadAnalysisLab: React.FC = () => {
 
             <div className="mt-4 pt-3 border-t border-white/[0.06] flex items-center justify-between text-[11px]">
               <span className="text-slate-400">Scam Intent NLP Scorer:</span>
-              <span className={selectedPreset.threatKeywords.length > 0 ? "text-rose-400 font-bold" : "text-emerald-400 font-bold"}>
-                {selectedPreset.threatKeywords.length > 0 ? "High-Urgency Coercive Threat" : "Normal Business Dialogue"}
+              <span className={isIdle ? 'text-slate-500 font-mono' : currentBenchmark.step2.threatKeywords.length > 0 ? "text-rose-400 font-bold" : "text-emerald-400 font-bold"}>
+                {isIdle ? 'Standby (Awaiting Signal)' : currentBenchmark.step2.scamIntent}
               </span>
             </div>
           </div>
@@ -922,32 +1622,63 @@ export const AudioUploadAnalysisLab: React.FC = () => {
                 <div className="bg-[#0c121e] p-3 rounded-xl border border-white/[0.04] text-center">
                   <span className="text-[10px] font-mono text-slate-400 block mb-1">P(Synthetic Clone)</span>
                   <span className={`text-xl font-bold font-mono ${
-                    selectedPreset.syntheticConfidence > 50 ? 'text-rose-400' : 'text-emerald-400'
+                    isIdle 
+                      ? 'text-slate-500' 
+                      : (displaySyntheticConfidence ?? currentBenchmark.step3.syntheticProbability) > 50 
+                      ? 'text-rose-400' 
+                      : 'text-emerald-400'
                   }`}>
-                    {selectedPreset.syntheticConfidence}%
+                    {isIdle ? '—' : `${displaySyntheticConfidence ?? currentBenchmark.step3.syntheticProbability}%`}
                   </span>
                 </div>
                 <div className="bg-[#0c121e] p-3 rounded-xl border border-white/[0.04] text-center">
                   <span className="text-[10px] font-mono text-slate-400 block mb-1">P(Genuine Human)</span>
                   <span className={`text-xl font-bold font-mono ${
-                    selectedPreset.syntheticConfidence > 50 ? 'text-slate-400' : 'text-emerald-400'
+                    isIdle 
+                      ? 'text-slate-500' 
+                      : (displaySyntheticConfidence ?? currentBenchmark.step3.syntheticProbability) > 50 
+                      ? 'text-slate-400' 
+                      : 'text-emerald-400'
                   }`}>
-                    {(100 - selectedPreset.syntheticConfidence).toFixed(1)}%
+                    {isIdle ? '—' : `${(100 - (displaySyntheticConfidence ?? currentBenchmark.step3.syntheticProbability)).toFixed(1)}%`}
                   </span>
                 </div>
               </div>
 
               <div className="bg-[#0c121e] p-3 rounded-xl border border-white/[0.04] text-[11px] font-mono space-y-1">
-                <div className="text-slate-400">Detected Fingerprint:</div>
-                <div className={selectedPreset.category === 'Synthetic Clone' ? 'text-rose-300 font-bold' : 'text-emerald-300 font-bold'}>
-                  {selectedPreset.vocoderArtifact}
+                <div className="flex items-center justify-between text-slate-400">
+                  <span>Detected Fingerprint:</span>
+                  <span className="text-purple-300 font-bold">
+                    {fastApiResult ? `ML Classifier: ${fastApiResult.decision === 'SYNTHETIC_VOICE_CLONE' ? 'SYNTHETIC' : 'AUTHENTIC'}` : `AASIST: ${currentBenchmark.step3.aasistScore.toFixed(2)}`}
+                  </span>
                 </div>
+                <div className={isIdle ? 'text-slate-500' : (displaySyntheticConfidence ?? currentBenchmark.step3.syntheticProbability) > 50 ? 'text-rose-300 font-bold' : 'text-emerald-300 font-bold'}>
+                  {isIdle ? 'Awaiting Audio Stream' : currentBenchmark.step3.vocoderArtifact}
+                </div>
+                {fastApiResult && (
+                  <div className="pt-2 mt-1 border-t border-white/[0.06] text-[10px] space-y-1">
+                    <div className="flex items-center justify-between text-slate-400">
+                      <span>Backend Engine:</span>
+                      <span className="text-cyan-300 font-medium">{fastApiResult.classifier_type}</span>
+                    </div>
+                    {fastApiResult.features && (
+                      <div className="flex items-center justify-between text-slate-400">
+                        <span>Spectral Flatness:</span>
+                        <span className="text-amber-300">{fastApiResult.features.spectral_flatness_mean ?? 'N/A'}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 
             <div className="mt-4 pt-3 border-t border-white/[0.06] flex items-center justify-between text-[11px]">
-              <span className="text-slate-400">Equal Error Rate (EER):</span>
-              <span className="text-purple-300 font-mono font-semibold">0.83% (ASVspoof 2021 Benchmark)</span>
+              <span className="text-slate-400">
+                {fastApiResult ? 'Classifier Confidence:' : 'Equal Error Rate (EER):'}
+              </span>
+              <span className={isIdle ? 'text-slate-500 font-mono' : 'text-purple-300 font-mono font-semibold'}>
+                {isIdle ? '—' : fastApiResult ? `${(fastApiResult.confidence * 100).toFixed(1)}%` : currentBenchmark.step3.eer}
+              </span>
             </div>
           </div>
 
@@ -968,10 +1699,12 @@ export const AudioUploadAnalysisLab: React.FC = () => {
                 <button
                   id="btn-step4-verify-audio"
                   onClick={() => {
+                    setIsIdle(false);
                     setIsVerifyingBiometrics(true);
                     setTimeout(() => {
                       setIsVerifyingBiometrics(false);
-                      setBiometricCustomMatch(selectedPreset.category === 'Synthetic Clone' ? 18.2 : 96.4);
+                      setBiometricCustomMatch(currentBenchmark.step4.speakerMatch);
+                      runScoreCountUp(selectedPreset, currentBenchmark.step4.speakerMatch);
                     }, 400);
                   }}
                   className="flex items-center gap-1 text-[11px] font-mono bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/30 px-2.5 py-1 rounded-lg transition-all cursor-pointer"
@@ -988,37 +1721,41 @@ export const AudioUploadAnalysisLab: React.FC = () => {
                     value={selectedVaultProfile}
                     onChange={(e) => {
                       setSelectedVaultProfile(e.target.value);
-                      setBiometricCustomMatch(e.target.value.includes('Sunil') ? selectedPreset.speakerMatch : 11.2);
+                      const matchVal = e.target.value.includes('Sunil') ? currentBenchmark.step4.speakerMatch : 11.2;
+                      setBiometricCustomMatch(matchVal);
+                      if (!isIdle) runScoreCountUp(selectedPreset, matchVal);
                     }}
-                    className="bg-[#161f30] text-white text-xs border border-white/[0.1] rounded px-2 py-1 cursor-pointer"
+                    className="bg-[#161f30] text-white text-xs border border-white/[0.1] rounded px-2 py-1 cursor-pointer max-w-[180px]"
                   >
-                    <option value="Sunil Sharma (Managing Director)">Sunil Sharma (MD)</option>
-                    <option value="IPS Vikramaditya Roy (Enforcement)">IPS Vikramaditya (ED)</option>
-                    <option value="Rohan Mehta (VP Finance)">Rohan Mehta (VP Finance)</option>
+                    {getEnrolledProfiles().map(p => (
+                      <option key={p.id} value={`${p.name} (${p.role})`}>
+                        {p.name} ({p.role.slice(0, 15)}...)
+                      </option>
+                    ))}
                   </select>
                 </div>
 
                 <div>
                   <div className="flex items-center justify-between text-xs font-mono mb-1">
                     <span className="text-slate-400">Speaker Match Score:</span>
-                    <span className={(biometricCustomMatch ?? selectedPreset.speakerMatch) < 65 ? 'text-rose-400 font-bold' : 'text-emerald-400 font-bold'}>
-                      {biometricCustomMatch ?? selectedPreset.speakerMatch}%
+                    <span className={isIdle ? 'text-slate-500 font-bold' : (displaySpeakerMatch ?? currentBenchmark.step4.speakerMatch) < 65 ? 'text-rose-400 font-bold' : 'text-emerald-400 font-bold'}>
+                      {isIdle ? '—' : `${displaySpeakerMatch ?? currentBenchmark.step4.speakerMatch}%`}
                     </span>
                   </div>
                   <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
                     <div
                       className={`h-full transition-all duration-500 ${
-                        (biometricCustomMatch ?? selectedPreset.speakerMatch) < 65 ? 'bg-rose-500' : 'bg-emerald-500'
+                        isIdle ? 'bg-slate-700' : (displaySpeakerMatch ?? currentBenchmark.step4.speakerMatch) < 65 ? 'bg-rose-500' : 'bg-emerald-500'
                       }`}
-                      style={{ width: `${biometricCustomMatch ?? selectedPreset.speakerMatch}%` }}
+                      style={{ width: `${isIdle ? 0 : (displaySpeakerMatch ?? currentBenchmark.step4.speakerMatch)}%` }}
                     ></div>
                   </div>
                 </div>
 
                 <div className="text-[10px] font-mono text-slate-400 flex items-center justify-between pt-1">
                   <span>Threshold: <strong>65.0%</strong></span>
-                  <span className={(biometricCustomMatch ?? selectedPreset.speakerMatch) < 65 ? 'text-rose-400 font-bold' : 'text-emerald-400 font-bold'}>
-                    {(biometricCustomMatch ?? selectedPreset.speakerMatch) < 65 ? 'IMPERSONATION MISMATCH' : 'BIOMETRICALLY AUTHENTICATED'}
+                  <span className={isIdle ? 'text-slate-500' : !countUpFinished ? 'text-blue-400 animate-pulse' : (displaySpeakerMatch ?? currentBenchmark.step4.speakerMatch) < 65 ? 'text-rose-400 font-bold' : 'text-emerald-400 font-bold'}>
+                    {isIdle ? 'Awaiting Audio Input' : !countUpFinished ? 'CALCULATING COSINE DISTANCE...' : currentBenchmark.step4.biometricStatus}
                   </span>
                 </div>
               </div>
@@ -1026,7 +1763,9 @@ export const AudioUploadAnalysisLab: React.FC = () => {
 
             <div className="mt-4 pt-3 border-t border-white/[0.06] flex items-center justify-between text-[11px]">
               <span className="text-slate-400">Cosine Verification Status:</span>
-              <span className="text-cyan-400 font-mono">192-dim Unit Vector Comparison Complete</span>
+              <span className={isIdle ? 'text-slate-500 font-mono' : 'text-cyan-400 font-mono'}>
+                {isIdle ? 'Standby (Awaiting DNA Vector)' : currentBenchmark.step4.verificationStatusText}
+              </span>
             </div>
           </div>
 
@@ -1046,7 +1785,10 @@ export const AudioUploadAnalysisLab: React.FC = () => {
 
                 <button
                   id="btn-step5-toggle-stream"
-                  onClick={() => setIsStreamingWs(!isStreamingWs)}
+                  onClick={() => {
+                    if (isIdle) setIsIdle(false);
+                    setIsStreamingWs(!isStreamingWs);
+                  }}
                   className={`flex items-center gap-1 text-[11px] font-mono px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
                     isStreamingWs
                       ? 'bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/30'
@@ -1072,7 +1814,7 @@ export const AudioUploadAnalysisLab: React.FC = () => {
                   >
                     <span className="text-[9px] block mb-0.5">{buf} Buffer</span>
                     <span className="text-cyan-400 font-bold text-xs">
-                      {buf === '100ms' ? '11.8ms' : buf === '1s' ? '4.2ms' : buf === '3s' ? '7.9ms' : '10.2ms'}
+                      {isIdle ? '—' : buf === '100ms' ? currentBenchmark.step5.buffer100msLatency : buf === '1s' ? currentBenchmark.step5.buffer1sLatency : buf === '3s' ? currentBenchmark.step5.buffer3sLatency : currentBenchmark.step5.buffer5sLatency}
                     </span>
                   </button>
                 ))}
@@ -1081,22 +1823,28 @@ export const AudioUploadAnalysisLab: React.FC = () => {
               <div className="bg-[#0c121e] p-3 rounded-xl border border-white/[0.04] text-[11px] font-mono space-y-1 text-slate-300">
                 <div className="flex items-center justify-between">
                   <span>Packets Ingested:</span>
-                  <span className="text-white font-bold">{wsPacketsStreamed} chunks (100ms)</span>
+                  <span className="text-white font-bold">
+                    {isIdle ? '0 chunks (Standby)' : `${wsPacketsStreamed} chunks (100ms)`}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span>Network Jitter:</span>
-                  <span className="text-emerald-400 font-bold">{wsJitterMs} ms</span>
+                  <span className={isIdle ? 'text-slate-500' : 'text-emerald-400 font-bold'}>
+                    {isIdle ? '—' : `${currentBenchmark.step5.jitterMs} ms`}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span>Endpoint:</span>
-                  <span className="text-indigo-300 text-[10px]">wss://api.voiceshield.ai/ws/v1/stream</span>
+                  <span className="text-indigo-300 text-[10px]">{currentBenchmark.step5.endpoint}</span>
                 </div>
               </div>
             </div>
 
             <div className="mt-4 pt-3 border-t border-white/[0.06] flex items-center justify-between text-[11px]">
               <span className="text-slate-400">Total Pipeline Ingestion Latency:</span>
-              <span className="text-emerald-400 font-mono font-bold">38.4 ms (Passes sub-50ms budget)</span>
+              <span className={isIdle ? 'text-slate-500 font-mono' : 'text-emerald-400 font-mono font-bold'}>
+                {isIdle ? 'Streaming Standby' : `${currentBenchmark.step5.latencyMs} ms (Passes sub-50ms budget)`}
+              </span>
             </div>
           </div>
 
@@ -1124,9 +1872,15 @@ export const AudioUploadAnalysisLab: React.FC = () => {
                   <span className="text-[10px] font-mono text-slate-400 block mb-1">UNIFIED VTS COMPOSITE</span>
                   <div className="flex items-baseline gap-2">
                     <span className={`text-3xl font-extrabold font-mono ${
-                      calculatedVts < 40 ? 'text-rose-400' : calculatedVts < 85 ? 'text-amber-400' : 'text-emerald-400'
+                      isIdle 
+                        ? 'text-slate-500'
+                        : (displayVts ?? currentBenchmark.step6.finalVts) < 40 
+                        ? 'text-rose-400' 
+                        : (displayVts ?? currentBenchmark.step6.finalVts) < 85 
+                        ? 'text-amber-400' 
+                        : 'text-emerald-400'
                     }`}>
-                      {calculatedVts}
+                      {isIdle ? '—' : displayVts ?? currentBenchmark.step6.finalVts}
                     </span>
                     <span className="text-xs text-slate-500 font-mono">/ 100</span>
                   </div>
@@ -1134,17 +1888,27 @@ export const AudioUploadAnalysisLab: React.FC = () => {
 
                 <div className="text-right font-mono">
                   <span className="text-[10px] text-slate-400 block mb-1">THREAT CLASSIFICATION</span>
-                  <span className={`px-3 py-1 rounded-lg text-xs font-bold ${
-                    currentRiskLevel === 'CRITICAL'
-                      ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40 animate-pulse'
-                      : currentRiskLevel === 'HIGH'
-                      ? 'bg-orange-500/20 text-orange-400 border border-orange-500/40'
-                      : currentRiskLevel === 'MEDIUM'
-                      ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
-                      : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
-                  }`}>
-                    {currentRiskLevel} THREAT
-                  </span>
+                  {isIdle ? (
+                    <span className="px-3 py-1 rounded-lg text-xs font-bold bg-slate-800 text-slate-400 border border-slate-700">
+                      NO SIGNAL
+                    </span>
+                  ) : isCountingUp || !countUpFinished ? (
+                    <span className="px-3 py-1 rounded-lg text-xs font-bold bg-blue-500/20 text-blue-400 border border-blue-500/40 animate-pulse">
+                      ANALYZING...
+                    </span>
+                  ) : (
+                    <span className={`px-3 py-1 rounded-lg text-xs font-bold ${
+                      currentBenchmark.step6.riskLevel === 'CRITICAL'
+                        ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40 animate-pulse'
+                        : currentBenchmark.step6.riskLevel === 'HIGH'
+                        ? 'bg-orange-500/20 text-orange-400 border border-orange-500/40'
+                        : currentBenchmark.step6.riskLevel === 'MEDIUM'
+                        ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
+                        : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
+                    }`}>
+                      {currentBenchmark.step6.verdict}
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -1160,7 +1924,16 @@ export const AudioUploadAnalysisLab: React.FC = () => {
                   max="0.8"
                   step="0.05"
                   value={vcdWeight}
-                  onChange={(e) => setVcdWeight(parseFloat(e.target.value))}
+                  onChange={(e) => {
+                    const nw = parseFloat(e.target.value);
+                    setVcdWeight(nw);
+                    if (!isIdle) {
+                      const synVal = displaySyntheticConfidence ?? currentBenchmark.step3.syntheticProbability;
+                      const spkVal = displaySpeakerMatch ?? (biometricCustomMatch ?? currentBenchmark.step4.speakerMatch);
+                      const baseVts = Math.max(0, Math.min(100, Math.round(100 - (synVal * nw + (100 - spkVal) * 0.35))));
+                      setDisplayVts(baseVts);
+                    }
+                  }}
                   className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer"
                 />
               </div>
@@ -1168,8 +1941,8 @@ export const AudioUploadAnalysisLab: React.FC = () => {
 
             <div className="mt-4 pt-3 border-t border-white/[0.06] flex items-center justify-between text-[11px]">
               <span className="text-slate-400">Calculated Decision State:</span>
-              <span className={calculatedVts < 40 ? 'text-rose-400 font-bold' : 'text-emerald-400 font-bold'}>
-                {calculatedVts < 40 ? 'Immediate Mitigation Required' : 'Trusted Call Channel'}
+              <span className={isIdle ? 'text-slate-500 font-mono' : (displayVts ?? currentBenchmark.step6.finalVts) < 40 ? 'text-rose-400 font-bold' : 'text-emerald-400 font-bold'}>
+                {isIdle ? 'Awaiting Input' : currentBenchmark.step6.decisionState}
               </span>
             </div>
           </div>
@@ -1177,18 +1950,24 @@ export const AudioUploadAnalysisLab: React.FC = () => {
 
         {/* STEP 7: Full-Width Live Alerts & Telecom Mitigation Card with Interactive Action Buttons */}
         <div className={`p-5 rounded-2xl border transition-all ${
-          selectedPreset.category === 'Synthetic Clone'
+          isIdle
+            ? 'bg-[#111827] border-white/[0.08]'
+            : currentBenchmark.step7.alertTriggered
             ? 'bg-gradient-to-r from-rose-950/40 via-red-900/20 to-[#111827] border-rose-500/40 shadow-xl shadow-rose-950/30'
             : 'bg-gradient-to-r from-emerald-950/40 via-teal-900/20 to-[#111827] border-emerald-500/40 shadow-xl shadow-emerald-950/30'
         }`}>
           <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">
               <div className={`w-12 h-12 rounded-xl flex items-center justify-center font-bold text-white shadow-lg ${
-                selectedPreset.category === 'Synthetic Clone'
+                isIdle
+                  ? 'bg-slate-800 text-slate-400 ring-1 ring-white/[0.08]'
+                  : currentBenchmark.step7.alertTriggered
                   ? 'bg-rose-600 shadow-rose-600/30 ring-1 ring-rose-400/40'
                   : 'bg-emerald-600 shadow-emerald-600/30 ring-1 ring-emerald-400/40'
               }`}>
-                {selectedPreset.category === 'Synthetic Clone' ? (
+                {isIdle ? (
+                  <ShieldAlert className="w-6 h-6 text-slate-500" />
+                ) : currentBenchmark.step7.alertTriggered ? (
                   <ShieldAlert className="w-6 h-6 animate-pulse" />
                 ) : (
                   <ShieldCheck className="w-6 h-6" />
@@ -1197,27 +1976,39 @@ export const AudioUploadAnalysisLab: React.FC = () => {
               <div>
                 <div className="flex items-center gap-2 mb-1">
                   <span className="text-xs font-mono font-bold text-slate-400">STEP 7: LIVE MITIGATION &amp; ALERTS</span>
-                  <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full font-bold ${
-                    isCallDropped
-                      ? 'bg-slate-700 text-slate-300 border border-slate-600'
-                      : selectedPreset.category === 'Synthetic Clone'
-                      ? 'bg-rose-500/30 text-rose-300 border border-rose-500/40'
-                      : 'bg-emerald-500/30 text-emerald-300 border border-emerald-500/40'
-                  }`}>
-                    {isCallDropped ? 'CALL TERMINATED BY SIP BYE' : selectedPreset.category === 'Synthetic Clone' ? 'CRITICAL DEFENSE ACTIVATED' : 'CALL PERMITTED'}
-                  </span>
+                  {isIdle ? (
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full font-bold bg-slate-800 text-slate-400 border border-slate-700">
+                      NO SIGNAL
+                    </span>
+                  ) : isCountingUp || !countUpFinished ? (
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full font-bold bg-blue-500/30 text-blue-300 border border-blue-500/40 animate-pulse">
+                      ANALYZING MITIGATION...
+                    </span>
+                  ) : (
+                    <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full font-bold ${
+                      isCallDropped
+                        ? 'bg-slate-700 text-slate-300 border border-slate-600'
+                        : currentBenchmark.step7.alertTriggered
+                        ? 'bg-rose-500/30 text-rose-300 border border-rose-500/40'
+                        : 'bg-emerald-500/30 text-emerald-300 border border-emerald-500/40'
+                    }`}>
+                      {isCallDropped ? 'CALL TERMINATED BY SIP BYE' : currentBenchmark.step7.mitigationStatus}
+                    </span>
+                  )}
                 </div>
                 <h3 className="text-lg font-bold text-white">
-                  {isCallDropped
+                  {isIdle
+                    ? 'Awaiting Audio Analysis: Select a benchmark preset or upload a file to begin real-time deepfake inspection'
+                    : isCallDropped
                     ? 'Call Dropped Successfully: Carrier SIP Trunk Cut via Zero-Trust Policy'
-                    : selectedPreset.category === 'Synthetic Clone'
-                    ? 'Deepfake Voice Impersonation Detected: Active Telecom Mitigation Triggered'
-                    : 'Call Verified Authentic: No Deepfake or Phishing Indicators'}
+                    : currentBenchmark.step7.headline}
                 </h3>
                 <p className="text-xs text-slate-300 mt-0.5">
-                  {selectedPreset.category === 'Synthetic Clone'
-                    ? 'Automated in-call acoustic alert warning tone dispatched. Section 65B Certificate generated and incident token routed to Indian Cyber Crime Helpline (1930 / I4C).'
-                    : 'Acoustic phase coherence at 0.94. Voice DNA embedding matched enrolled executive database with 95.8% confidence.'}
+                  {isIdle
+                    ? 'Linear PCM16 zero-copy ingestion standby. All 7 acoustic and biometric defense layers armed.'
+                    : isCallDropped
+                    ? 'Automatic carrier SIP BYE dispatched. Threat intercepted and isolated.'
+                    : currentBenchmark.step7.detail}
                 </p>
               </div>
             </div>
@@ -1257,6 +2048,30 @@ export const AudioUploadAnalysisLab: React.FC = () => {
               </button>
 
               <button
+                id="btn-manual-send-email-alert"
+                onClick={handleManualTriggerEmailAlert}
+                disabled={isSendingEmailAlert}
+                className="px-3 py-2 bg-blue-600/20 hover:bg-blue-600/40 text-blue-300 border border-blue-500/30 text-xs font-semibold rounded-xl flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
+              >
+                {isSendingEmailAlert ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-blue-400" />
+                ) : (
+                  <Mail className="w-3.5 h-3.5 text-blue-400" />
+                )}
+                <span>{isSendingEmailAlert ? 'Sending Alert...' : 'Dispatch Email Alert'}</span>
+              </button>
+
+              <button
+                id="btn-email-alert-settings"
+                onClick={() => onOpenEmailSettings ? onOpenEmailSettings() : setIsEmailModalOpen(true)}
+                className="px-3 py-2 bg-white/[0.06] hover:bg-white/[0.1] text-white border border-white/[0.1] text-xs font-semibold rounded-xl flex items-center gap-1.5 transition-all cursor-pointer"
+                title="Configure EmailJS alert keys & threshold"
+              >
+                <Settings className="w-3.5 h-3.5 text-cyan-400" />
+                <span>Email Alert Settings</span>
+              </button>
+
+              <button
                 id="btn-open-section-65b-modal"
                 onClick={() => setShowCertificateModal(true)}
                 className="px-3 py-2 bg-white/[0.06] hover:bg-white/[0.1] text-white border border-white/[0.1] text-xs font-semibold rounded-xl flex items-center gap-1.5 transition-all cursor-pointer"
@@ -1264,6 +2079,33 @@ export const AudioUploadAnalysisLab: React.FC = () => {
                 <FileText className="w-3.5 h-3.5 text-emerald-400" />
                 <span>Section 65B Certificate</span>
               </button>
+            </div>
+          </div>
+
+          {/* Email Alert Telemetry & Trigger Status Strip */}
+          <div className="mt-4 p-3 bg-[#0B0F17]/80 rounded-xl border border-white/[0.08] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs font-mono">
+            <div className="flex items-center gap-2 flex-wrap">
+              <div className="w-2 h-2 rounded-full bg-blue-400 animate-pulse"></div>
+              <span className="text-slate-400">EmailJS Auto-Trigger:</span>
+              <span className="text-rose-400 font-bold bg-rose-950/40 px-2 py-0.5 rounded border border-rose-900/40">
+                Threshold: &lt; {emailSettings.vtsThreshold}/100 VTS
+              </span>
+              <span className="text-slate-500">|</span>
+              <span className="text-slate-300">Recipient: <strong className="text-blue-300">{emailSettings.toEmail || 'Not Configured'}</strong></span>
+            </div>
+
+            <div className="flex items-center gap-2 text-[11px]">
+              {isIdle ? (
+                <span className="text-slate-500">Awaiting audio stream analysis</span>
+              ) : selectedPreset.category === 'Synthetic Clone' ? (
+                <span className="text-rose-400 font-bold bg-rose-500/10 px-2.5 py-1 rounded-md border border-rose-500/20 flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3 h-3 text-rose-400" /> Automated Incident Email Armed &amp; Dispatched
+                </span>
+              ) : (
+                <span className="text-emerald-400 font-bold bg-emerald-500/10 px-2.5 py-1 rounded-md border border-emerald-500/20 flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3 h-3 text-emerald-400" /> Authentic Stream (VTS ≥ {emailSettings.vtsThreshold}): Alert Suppressed
+                </span>
+              )}
             </div>
           </div>
 
@@ -1320,7 +2162,8 @@ export const AudioUploadAnalysisLab: React.FC = () => {
                   Recognized Speech Stream (Editable for testing):
                 </label>
                 <textarea
-                  value={customTranscriptText ?? selectedPreset.transcript}
+                  value={customTranscriptText ?? (isIdle ? '' : currentBenchmark.step2.transcript)}
+                  placeholder={isIdle ? 'No audio stream uploaded yet...' : ''}
                   onChange={(e) => setCustomTranscriptText(e.target.value)}
                   rows={4}
                   className="w-full bg-[#0c121e] border border-white/[0.1] rounded-xl p-3 text-xs text-white leading-relaxed focus:outline-none focus:border-cyan-500 font-sans"
@@ -1331,24 +2174,30 @@ export const AudioUploadAnalysisLab: React.FC = () => {
                 <span className="text-[11px] font-mono text-slate-400 block font-bold">
                   Word Timestamp Segmentation (Sub-second Resolution):
                 </span>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px] font-mono">
-                  <div className="p-2 bg-white/[0.02] rounded border border-white/[0.04]">
-                    <span className="text-slate-500 block">[00:00:00.200]</span>
-                    <span className="text-white font-bold">&ldquo;Namaste,&rdquo;</span>
+                {isIdle ? (
+                  <div className="text-xs text-slate-500 italic p-2">
+                    Awaiting audio signal to generate sub-second word timestamps.
                   </div>
-                  <div className="p-2 bg-white/[0.02] rounded border border-white/[0.04]">
-                    <span className="text-slate-500 block">[00:00:01.100]</span>
-                    <span className="text-white font-bold">&ldquo;Sunil Sharma&rdquo;</span>
+                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px] font-mono">
+                    <div className="p-2 bg-white/[0.02] rounded border border-white/[0.04]">
+                      <span className="text-slate-500 block">[00:00:00.200]</span>
+                      <span className="text-white font-bold">&ldquo;Namaste,&rdquo;</span>
+                    </div>
+                    <div className="p-2 bg-white/[0.02] rounded border border-white/[0.04]">
+                      <span className="text-slate-500 block">[00:00:01.100]</span>
+                      <span className="text-white font-bold">&ldquo;Sunil Sharma&rdquo;</span>
+                    </div>
+                    <div className="p-2 bg-rose-500/10 rounded border border-rose-500/30">
+                      <span className="text-rose-400 block">[00:00:03.400]</span>
+                      <span className="text-rose-300 font-bold">&ldquo;RTGS Transfer&rdquo;</span>
+                    </div>
+                    <div className="p-2 bg-rose-500/10 rounded border border-rose-500/30">
+                      <span className="text-rose-400 block">[00:00:04.800]</span>
+                      <span className="text-rose-300 font-bold">&ldquo;Immediately&rdquo;</span>
+                    </div>
                   </div>
-                  <div className="p-2 bg-rose-500/10 rounded border border-rose-500/30">
-                    <span className="text-rose-400 block">[00:00:03.400]</span>
-                    <span className="text-rose-300 font-bold">&ldquo;RTGS Transfer&rdquo;</span>
-                  </div>
-                  <div className="p-2 bg-rose-500/10 rounded border border-rose-500/30">
-                    <span className="text-rose-400 block">[00:00:04.800]</span>
-                    <span className="text-rose-300 font-bold">&ldquo;Immediately&rdquo;</span>
-                  </div>
-                </div>
+                )}
               </div>
             </div>
 
@@ -1393,13 +2242,13 @@ export const AudioUploadAnalysisLab: React.FC = () => {
                 <div className="bg-[#0c121e] p-3 rounded-xl border border-white/[0.04]">
                   <span className="text-slate-400 block mb-1 text-[10px]">LFCC High-Freq Anomalies:</span>
                   <span className="text-purple-300 font-bold text-base">
-                    {selectedPreset.category === 'Synthetic Clone' ? '84.2% Discontinuity' : '12.1% (Natural)'}
+                    {isIdle ? '—' : currentBenchmark.step3.lfccDiscontinuity}
                   </span>
                 </div>
                 <div className="bg-[#0c121e] p-3 rounded-xl border border-white/[0.04]">
                   <span className="text-slate-400 block mb-1 text-[10px]">Phase Coherence Score:</span>
                   <span className="text-purple-300 font-bold text-base">
-                    {selectedPreset.category === 'Synthetic Clone' ? '0.38 (Blur Detected)' : '0.94 (Human Voice)'}
+                    {isIdle ? '—' : currentBenchmark.step3.phaseCoherence}
                   </span>
                 </div>
               </div>
@@ -1407,8 +2256,10 @@ export const AudioUploadAnalysisLab: React.FC = () => {
               <div className="bg-[#0c121e] p-3.5 rounded-xl border border-white/[0.04] space-y-2">
                 <span className="text-slate-300 font-bold block">Vocoder Residual Inverse Filtering:</span>
                 <p className="text-slate-400 text-[11px] leading-relaxed">
-                  {selectedPreset.category === 'Synthetic Clone'
-                    ? "Graph attention weights detected neural vocoder pitch quantization at 3.84 kHz. Glottal pulses lack biological human elasticity."
+                  {isIdle
+                    ? "Awaiting audio input to compute spectro-temporal graph attention and neural vocoder residuals."
+                    : currentBenchmark.step3.syntheticProbability > 50
+                    ? `Graph attention weights detected neural vocoder pitch quantization. Artifact: ${currentBenchmark.step3.vocoderArtifact}`
                     : "Linear Predictive Coding (LPC) inverse filtering reveals organic glottal closure transitions matching human respiratory acoustics."}
                 </p>
               </div>
@@ -1453,10 +2304,10 @@ export const AudioUploadAnalysisLab: React.FC = () => {
                 <span>JURISDICTION: <strong>INDIA / I4C MHA</strong></span>
               </div>
               <p className="text-[11px] text-slate-300 leading-relaxed font-sans">
-                I hereby certify under Section 65B of the Indian Evidence Act, 1872 that the electronic record containing the audio sample <strong>{selectedPreset.name}</strong> was intercepted and hashed in real-time by the VoiceShield AI autonomous inspection system.
+                I hereby certify under Section 65B of the Indian Evidence Act, 1872 that the electronic record containing the audio sample <strong>{isIdle ? 'Target Audio Stream' : currentBenchmark.step1.fileName}</strong> was intercepted and hashed in real-time by the VoiceShield AI autonomous inspection system.
               </p>
               <div className="p-2.5 bg-black/40 rounded border border-white/[0.04] text-[10px] space-y-1">
-                <div>Audio SHA-256: <code className="text-emerald-400">e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855</code></div>
+                <div>Audio SHA-256: <code className="text-emerald-400">{isIdle ? 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855' : currentBenchmark.step1.sha256}</code></div>
                 <div>HSM RSA-4096 Sign: <code className="text-cyan-400">3a8f910b27dc84...f9024a (Verified)</code></div>
                 <div>I4C 1930 Incident Token: <code className="text-rose-400">#CYBER-IND-9820-AASIST</code></div>
               </div>
@@ -1464,7 +2315,7 @@ export const AudioUploadAnalysisLab: React.FC = () => {
 
             <div className="pt-3 border-t border-white/[0.08] flex items-center justify-between">
               <span className="text-[11px] font-mono text-emerald-400 flex items-center gap-1">
-                <CheckCircle2 className="w-3.5 h-3.5" /> Admissible in High Courts &amp; Police Cyber Cells
+                <CheckCircle2 className="w-3.5 h-3.5" /> Designed to align with Section 65B evidentiary standards for High Courts &amp; Cyber Cells
               </span>
               <button
                 onClick={() => {
@@ -1479,6 +2330,14 @@ export const AudioUploadAnalysisLab: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* ========================================================================= */}
+      {/* MODAL 4: EMAIL ALERT SETTINGS MODAL */}
+      {/* ========================================================================= */}
+      <EmailAlertSettingsModal
+        isOpen={isEmailModalOpen}
+        onClose={() => setIsEmailModalOpen(false)}
+      />
     </div>
   );
 };

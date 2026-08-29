@@ -1,13 +1,42 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { FraudGraphNode, FraudGraphEdge } from '../types/index';
-import { Network, ShieldAlert, Cpu, AlertTriangle, Radio, Server, Phone, Landmark, MapPin } from 'lucide-react';
+import { Network, ShieldAlert, Cpu, AlertTriangle, Radio, Server, Phone, Landmark, MapPin, Activity } from 'lucide-react';
+
+interface VisualNode extends FraudGraphNode {
+  baseX: number;
+  baseY: number;
+  currentX: number;
+  currentY: number;
+  phaseOffset: number;
+  radius: number;
+}
 
 export const FraudGraphNetwork: React.FC = () => {
   const [nodes, setNodes] = useState<FraudGraphNode[]>([]);
   const [edges, setEdges] = useState<FraudGraphEdge[]>([]);
   const [selectedNode, setSelectedNode] = useState<FraudGraphNode | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const animRef = useRef<number | null>(null);
+  const visualNodesRef = useRef<VisualNode[]>([]);
+  const draggingNodeRef = useRef<VisualNode | null>(null);
+  const mousePosRef = useRef<{ x: number; y: number } | null>(null);
+
+  // Default seed layout for 8 syndicate entities
+  const initialEntityPositions: Record<string, { x: number; y: number }> = {
+    'caller-mewat-01': { x: 360, y: 190 }, // Flagged High-confidence threat node
+    'sip-trunk-alpha': { x: 170, y: 110 },
+    'voice-hash-xtts-01': { x: 530, y: 100 },
+    'mule-acc-01': { x: 530, y: 280 },
+    'tower-deoghar': { x: 130, y: 270 },
+    'target-suresh': { x: 360, y: 350 },
+    'target-pooja': { x: 580, y: 200 },
+    'mule-upi-02': { x: 230, y: 370 },
+  };
 
   useEffect(() => {
+    setIsLoading(true);
     fetch('/api/fraud-graph')
       .then(res => {
         const ct = res.headers.get('content-type');
@@ -21,10 +50,242 @@ export const FraudGraphNetwork: React.FC = () => {
           setNodes(data.nodes);
           setEdges(data.edges);
           setSelectedNode(data.nodes[0] || null);
+
+          // Initialize visual nodes with layout coords and phase offsets
+          const vNodes: VisualNode[] = data.nodes.map((n: FraudGraphNode, idx: number) => {
+            const seed = initialEntityPositions[n.id] || { x: 200 + (idx % 3) * 150, y: 120 + Math.floor(idx / 3) * 120 };
+            return {
+              ...n,
+              baseX: seed.x,
+              baseY: seed.y,
+              currentX: seed.x,
+              currentY: seed.y,
+              phaseOffset: idx * 0.9,
+              radius: n.riskScore > 90 ? 24 : n.riskScore > 70 ? 20 : 18,
+            };
+          });
+          visualNodesRef.current = vNodes;
         }
       })
-      .catch(console.error);
+      .catch(console.error)
+      .finally(() => {
+        setIsLoading(false);
+      });
   }, []);
+
+  // Force-directed / harmonic animation loop
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let startTime = performance.now();
+
+    const render = (currentTime: number) => {
+      const w = canvas.width;
+      const h = canvas.height;
+      const t = (currentTime - startTime) * 0.0015;
+
+      ctx.fillStyle = '#050B14';
+      ctx.fillRect(0, 0, w, h);
+
+      // Draw background cyber grid
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.03)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x < w; x += 35) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, h);
+        ctx.stroke();
+      }
+      for (let y = 0; y < h; y += 35) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+
+      const vNodes = visualNodesRef.current;
+      if (vNodes.length === 0) {
+        animRef.current = requestAnimationFrame(render);
+        return;
+      }
+
+      // Update positions with gentle harmonic drifting unless dragged
+      vNodes.forEach(node => {
+        if (draggingNodeRef.current?.id === node.id && mousePosRef.current) {
+          node.currentX = mousePosRef.current.x;
+          node.currentY = mousePosRef.current.y;
+        } else {
+          const oscX = Math.sin(t * 0.9 + node.phaseOffset) * 12 + Math.cos(t * 0.4 + node.phaseOffset * 2) * 5;
+          const oscY = Math.cos(t * 0.7 + node.phaseOffset) * 10 + Math.sin(t * 0.5 + node.phaseOffset * 1.5) * 4;
+          node.currentX = node.baseX + oscX;
+          node.currentY = node.baseY + oscY;
+        }
+      });
+
+      // 1. Draw connecting edges
+      edges.forEach((edge, edgeIdx) => {
+        const source = vNodes.find(n => n.id === edge.source);
+        const target = vNodes.find(n => n.id === edge.target);
+        if (!source || !target) return;
+
+        const isHighThreatEdge = source.riskScore > 70 || target.riskScore > 70;
+
+        // Line
+        ctx.beginPath();
+        ctx.moveTo(source.currentX, source.currentY);
+        ctx.lineTo(target.currentX, target.currentY);
+        ctx.strokeStyle = isHighThreatEdge ? 'rgba(239, 68, 68, 0.35)' : 'rgba(56, 189, 248, 0.25)';
+        ctx.lineWidth = isHighThreatEdge ? 1.5 : 1.2;
+        ctx.setLineDash([5, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Animated traveling packet pulse
+        const packetProgress = (t * 0.8 + edgeIdx * 0.25) % 1;
+        const packetX = source.currentX + (target.currentX - source.currentX) * packetProgress;
+        const packetY = source.currentY + (target.currentY - source.currentY) * packetProgress;
+
+        ctx.beginPath();
+        ctx.arc(packetX, packetY, 3, 0, Math.PI * 2);
+        ctx.fillStyle = isHighThreatEdge ? '#ef4444' : '#38bdf8';
+        ctx.shadowColor = isHighThreatEdge ? '#ef4444' : '#38bdf8';
+        ctx.shadowBlur = 6;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      });
+
+      // 2. Draw circular nodes
+      vNodes.forEach(node => {
+        const isSelected = selectedNode?.id === node.id;
+        const isPrimaryThreat = node.riskScore >= 95; // Flagged Mewat threat actor
+        const isThreat = node.riskScore > 70;
+
+        // Flagged High-Confidence Threat Node Pulsing Red Rings
+        if (isPrimaryThreat) {
+          const pulse1 = (t * 22) % 36;
+          const alpha1 = Math.max(0, 1 - pulse1 / 36);
+          ctx.beginPath();
+          ctx.arc(node.currentX, node.currentY, node.radius + pulse1, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(239, 68, 68, ${alpha1 * 0.7})`;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          const pulse2 = ((t * 22) + 18) % 36;
+          const alpha2 = Math.max(0, 1 - pulse2 / 36);
+          ctx.beginPath();
+          ctx.arc(node.currentX, node.currentY, node.radius + pulse2, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(239, 68, 68, ${alpha2 * 0.5})`;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+
+        // Selection ring
+        if (isSelected) {
+          ctx.beginPath();
+          ctx.arc(node.currentX, node.currentY, node.radius + 6, 0, Math.PI * 2);
+          ctx.strokeStyle = '#60a5fa';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([3, 3]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        // Base Node Circle
+        ctx.beginPath();
+        ctx.arc(node.currentX, node.currentY, node.radius, 0, Math.PI * 2);
+        ctx.fillStyle = isPrimaryThreat ? '#3b0a0a' : isThreat ? '#1f1315' : '#0c1a2e';
+        ctx.fill();
+
+        ctx.strokeStyle = isPrimaryThreat ? '#ef4444' : isThreat ? '#f43f5e' : '#38bdf8';
+        ctx.lineWidth = isSelected ? 3 : isPrimaryThreat ? 2.5 : 2;
+        ctx.shadowColor = isPrimaryThreat ? 'rgba(239, 68, 68, 0.8)' : isThreat ? 'rgba(244, 63, 94, 0.5)' : 'rgba(56, 189, 248, 0.5)';
+        ctx.shadowBlur = isPrimaryThreat ? 12 : 6;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        // Center Risk Score Text
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 11px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`${node.riskScore}`, node.currentX, node.currentY);
+
+        // Node Label Pill underneath
+        const labelText = node.label.split(' ')[0];
+        ctx.font = '10px sans-serif';
+        const textWidth = ctx.measureText(labelText).width;
+        
+        ctx.fillStyle = 'rgba(11, 15, 23, 0.85)';
+        ctx.fillRect(node.currentX - textWidth / 2 - 4, node.currentY + node.radius + 4, textWidth + 8, 14);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+        ctx.lineWidth = 0.8;
+        ctx.strokeRect(node.currentX - textWidth / 2 - 4, node.currentY + node.radius + 4, textWidth + 8, 14);
+
+        ctx.fillStyle = isThreat ? '#fca5a5' : '#93c5fd';
+        ctx.textBaseline = 'top';
+        ctx.fillText(labelText, node.currentX, node.currentY + node.radius + 5);
+
+        // Primary threat banner badge
+        if (isPrimaryThreat) {
+          ctx.fillStyle = '#ef4444';
+          ctx.font = 'bold 8px monospace';
+          ctx.fillText('▲ PRIMARY THREAT', node.currentX, node.currentY - node.radius - 8);
+        }
+      });
+
+      animRef.current = requestAnimationFrame(render);
+    };
+
+    animRef.current = requestAnimationFrame(render);
+
+    return () => {
+      if (animRef.current) cancelAnimationFrame(animRef.current);
+    };
+  }, [edges, selectedNode]);
+
+  // Handle canvas mouse interaction (click to select, drag to reposition)
+  const handleCanvasMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * canvas.width;
+    const y = ((e.clientY - rect.top) / rect.height) * canvas.height;
+
+    const clicked = visualNodesRef.current.find(node => {
+      const dist = Math.hypot(node.currentX - x, node.currentY - y);
+      return dist <= node.radius + 8;
+    });
+
+    if (clicked) {
+      setSelectedNode(clicked);
+      draggingNodeRef.current = clicked;
+      mousePosRef.current = { x, y };
+    }
+  };
+
+  const handleCanvasMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * canvas.width;
+    const y = ((e.clientY - rect.top) / rect.height) * canvas.height;
+
+    if (draggingNodeRef.current) {
+      mousePosRef.current = { x, y };
+    }
+  };
+
+  const handleCanvasMouseUp = () => {
+    if (draggingNodeRef.current && mousePosRef.current) {
+      draggingNodeRef.current.baseX = mousePosRef.current.x;
+      draggingNodeRef.current.baseY = mousePosRef.current.y;
+    }
+    draggingNodeRef.current = null;
+    mousePosRef.current = null;
+  };
 
   const getNodeIcon = (type: string) => {
     switch (type) {
@@ -41,18 +302,6 @@ export const FraudGraphNetwork: React.FC = () => {
       default:
         return <MapPin className="w-4 h-4" />;
     }
-  };
-
-  // Fixed visual layout positions for graph nodes
-  const nodePositions: Record<string, { x: number; y: number }> = {
-    'caller-mewat-01': { x: 300, y: 180 },
-    'sip-trunk-alpha': { x: 120, y: 100 },
-    'voice-hash-xtts-01': { x: 480, y: 80 },
-    'mule-acc-01': { x: 480, y: 280 },
-    'tower-deoghar': { x: 80, y: 260 },
-    'target-suresh': { x: 300, y: 340 },
-    'target-pooja': { x: 520, y: 180 },
-    'mule-upi-02': { x: 200, y: 380 },
   };
 
   return (
@@ -79,92 +328,42 @@ export const FraudGraphNetwork: React.FC = () => {
             <span className="text-xs font-mono text-slate-300 uppercase tracking-wider font-semibold">
               Syndicate Cluster Map: Mewat-Jamtara Digital Arrest Gang #402
             </span>
-            <span className="text-[11px] font-mono text-red-400 font-bold bg-red-950/60 px-3 py-1 rounded-full border border-red-800/80 shadow-sm">
+            <span className="text-[11px] font-mono text-red-400 font-bold bg-red-950/60 px-3 py-1 rounded-full border border-red-800/80 shadow-sm animate-pulse flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-red-500"></span>
               HIGH-CONFIDENCE EXTORTION RING
             </span>
           </div>
 
-          {/* SVG Canvas */}
-          <div className="relative w-full h-96 bg-[#0B0F17] rounded-xl border border-white/[0.08] overflow-hidden">
-            <svg className="w-full h-full">
-              {/* Render Edges */}
-              {edges.map(edge => {
-                const sourcePos = nodePositions[edge.source] || { x: 100, y: 100 };
-                const targetPos = nodePositions[edge.target] || { x: 200, y: 200 };
-                return (
-                  <g key={edge.id}>
-                    <line
-                      x1={sourcePos.x}
-                      y1={sourcePos.y}
-                      x2={targetPos.x}
-                      y2={targetPos.y}
-                      stroke="#334155"
-                      strokeWidth={1.5}
-                      strokeDasharray="4 4"
-                    />
-                    <circle
-                      cx={(sourcePos.x + targetPos.x) / 2}
-                      cy={(sourcePos.y + targetPos.y) / 2}
-                      r={3}
-                      fill="#ef4444"
-                    />
-                  </g>
-                );
-              })}
+          {/* Interactive Force-Directed Canvas with Initializing Skeleton */}
+          <div className="relative w-full h-96 bg-[#050B14] rounded-xl border border-white/[0.08] overflow-hidden">
+            {isLoading && (
+              <div className="absolute inset-0 bg-[#050B14]/95 backdrop-blur-xs flex flex-col items-center justify-center z-10 font-mono text-xs text-blue-400 gap-3">
+                <Activity className="w-6 h-6 animate-spin text-blue-400" />
+                <span>Initializing Syndicate Cluster Map &amp; Neural Graph Topology...</span>
+                <div className="flex gap-2 mt-2">
+                  <div className="w-3 h-3 rounded-full bg-red-500/60 animate-ping"></div>
+                  <div className="w-3 h-3 rounded-full bg-blue-500/60 animate-ping delay-75"></div>
+                  <div className="w-3 h-3 rounded-full bg-amber-500/60 animate-ping delay-150"></div>
+                </div>
+              </div>
+            )}
 
-              {/* Render Nodes */}
-              {nodes.map(node => {
-                const pos = nodePositions[node.id] || { x: 200, y: 200 };
-                const isSelected = selectedNode?.id === node.id;
-                const isHighRisk = node.riskScore > 70;
-
-                return (
-                  <g
-                    key={node.id}
-                    transform={`translate(${pos.x}, ${pos.y})`}
-                    onClick={() => setSelectedNode(node)}
-                    className="cursor-pointer"
-                  >
-                    <rect
-                      x={isSelected ? -22 : -18}
-                      y={isSelected ? -22 : -18}
-                      width={isSelected ? 44 : 36}
-                      height={isSelected ? 44 : 36}
-                      rx={8}
-                      fill={isHighRisk ? '#3b0a0a' : '#111827'}
-                      stroke={isSelected ? '#60a5fa' : isHighRisk ? '#ef4444' : '#3b82f6'}
-                      strokeWidth={isSelected ? 2.5 : 1.5}
-                      className="transition-all hover:scale-105"
-                    />
-                    <text
-                      textAnchor="middle"
-                      dy={4}
-                      fill="#ffffff"
-                      fontSize={10}
-                      fontFamily="monospace"
-                      fontWeight="bold"
-                    >
-                      {node.riskScore}
-                    </text>
-                    <text
-                      textAnchor="middle"
-                      dy={32}
-                      fill="#94a3b8"
-                      fontSize={9}
-                      fontFamily="sans-serif"
-                    >
-                      {node.label.split(' ')[0]}
-                    </text>
-                  </g>
-                );
-              })}
-            </svg>
+            <canvas
+              ref={canvasRef}
+              width={720}
+              height={384}
+              onMouseDown={handleCanvasMouseDown}
+              onMouseMove={handleCanvasMouseMove}
+              onMouseUp={handleCanvasMouseUp}
+              className="w-full h-full block cursor-pointer select-none"
+            />
           </div>
 
-          <div className="mt-3.5 flex items-center justify-between text-xs font-mono text-slate-400">
-            <span>* Click any node to inspect risk indicators</span>
+          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-slate-400">
+            <span>* Drag or click any node to isolate entity intelligence</span>
             <div className="flex items-center space-x-3">
-              <span className="flex items-center gap-1.5 text-red-400"><span className="w-2 h-2 rounded-full bg-red-400"></span> Threat Node</span>
+              <span className="flex items-center gap-1.5 text-red-400"><span className="w-2 h-2 rounded-full bg-red-500 animate-ping"></span> Flagged Origin (Pulsing)</span>
+              <span className="flex items-center gap-1.5 text-rose-400"><span className="w-2 h-2 rounded-full bg-rose-400"></span> Threat Node</span>
               <span className="flex items-center gap-1.5 text-blue-400"><span className="w-2 h-2 rounded-full bg-blue-400"></span> Target/Victim</span>
             </div>
           </div>
@@ -242,3 +441,4 @@ export const FraudGraphNetwork: React.FC = () => {
     </div>
   );
 };
+

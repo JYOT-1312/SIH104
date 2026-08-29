@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShieldCheck, Activity, Radio, Cpu, PhoneCall, AlertTriangle, FileText, Network, Mic, Database, UploadCloud } from 'lucide-react';
+import { ShieldCheck, Activity, Radio, Cpu, PhoneCall, AlertTriangle, FileText, Network, Mic, Database, UploadCloud, Mail, Settings } from 'lucide-react';
 
 interface HeaderProps {
   activeTab: 'interceptor' | 'upload_analysis' | 'mic_lab' | 'voice_dna' | 'fraud_graph' | 'forensics' | 'blueprint';
@@ -10,9 +10,10 @@ interface HeaderProps {
     activeCallsCount?: number;
     threatsMitigatedToday?: number;
   };
+  onOpenEmailSettings?: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, systemHealth }) => {
+export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, systemHealth, onOpenEmailSettings }) => {
   return (
     <header className="border-b border-white/[0.08] bg-[#0B0F17]/95 backdrop-blur-xl sticky top-0 z-50 transition-all">
       {/* Top Telemetry Strip: Stitch System Status */}
@@ -45,6 +46,15 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, systemH
               0.83%
             </span>
           </div>
+
+          <button
+            onClick={onOpenEmailSettings || (() => window.dispatchEvent(new CustomEvent('voiceshield:open_email_settings')))}
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-blue-950/50 hover:bg-blue-900/60 text-blue-300 border border-blue-700/50 text-[11px] font-mono transition-all cursor-pointer"
+            title="Configure EmailJS Live Alert Settings"
+          >
+            <Mail className="w-3 h-3 text-blue-400" />
+            <span>EMAIL ALERTS</span>
+          </button>
         </div>
       </div>
 

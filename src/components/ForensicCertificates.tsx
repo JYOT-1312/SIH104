@@ -64,7 +64,7 @@ export const ForensicCertificates: React.FC<ForensicCertificatesProps> = ({ init
             </h2>
           </div>
           <p className="text-xs text-slate-400 mt-1 max-w-3xl leading-relaxed">
-            Generates legally admissible digital certificates under Section 65B of Indian Evidence Act, 1872 (and Section 63 BSA 2023) with cryptographic SHA-256 hash chaining and automated reporting to the National Cyber Crime Reporting Portal (I4C 1930).
+            Generates digital certificates designed to align with Section 65B of the Indian Evidence Act evidentiary requirements (and Section 63 BSA 2023) with cryptographic SHA-256 hash chaining and automated reporting to the National Cyber Crime Reporting Portal (I4C 1930).
           </p>
         </div>
 
@@ -224,7 +224,7 @@ export const ForensicCertificates: React.FC<ForensicCertificatesProps> = ({ init
             </div>
             <div className="text-right">
               <div className="text-blue-400 font-bold">Section 65B Compliance Verified</div>
-              <div className="text-[10px] text-slate-400">Court Admissible Evidence Artifact</div>
+              <div className="text-[10px] text-slate-400">Section 65B Aligned Evidence Artifact</div>
             </div>
           </div>
 

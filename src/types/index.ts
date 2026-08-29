@@ -28,7 +28,7 @@ export interface VoiceTrustScoreComponents {
   sSv: number; // Speaker Verification Score (0-1, higher = matches enrolled DNA)
   sEmo: number; // Emotional Stress / Panic Index (0-1, higher = intense coercive stress)
   sCra: number; // Conversational Risk & Threat Intent (0-1, higher = scam script detected)
-  sMeta: number; // Telephony & STIR/SHAKEN Metadata Risk (0-1, higher = spoofed gateway)
+  sMeta: number; // Telephony & STIR/SHAKEN Compatibility Metadata Risk (0-1, higher = spoofed gateway)
   weights: {
     w1: number; // 0.40 VCD
     w2: number; // 0.20 SV

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Cpu, 
   Layers, 
@@ -13,8 +13,17 @@ import {
   Network,
   PlayCircle,
   Copy,
-  Check
+  Check,
+  RefreshCw,
+  Gauge
 } from 'lucide-react';
+import { 
+  subscribeToPipelineTiming, 
+  runFullPipelineBenchmark, 
+  getPipelineBenchmarkState, 
+  PipelineBenchmarkState,
+  INITIAL_STAGES
+} from '../utils/pipelineBenchmark';
 
 export const ArchitectureBlueprint: React.FC = () => {
   const [activeSection, setActiveSection] = useState<
@@ -22,25 +31,38 @@ export const ArchitectureBlueprint: React.FC = () => {
   >('pipeline');
 
   const [copiedSnippet, setCopiedSnippet] = useState<string | null>(null);
+  const [benchmarkState, setBenchmarkState] = useState<PipelineBenchmarkState>(getPipelineBenchmarkState());
+  const [isBenchmarking, setIsBenchmarking] = useState(false);
+
+  useEffect(() => {
+    // Subscribe to live pipeline measurements from across the application
+    const unsubscribe = subscribeToPipelineTiming((newState) => {
+      setBenchmarkState(newState);
+    });
+
+    // Run warm-up benchmark if not yet measured
+    if (!benchmarkState.lastBenchmarkRunTime) {
+      runFullPipelineBenchmark();
+    }
+
+    return () => {
+      unsubscribe();
+    };
+  }, []);
+
+  const handleReRunBenchmark = () => {
+    setIsBenchmarking(true);
+    setTimeout(() => {
+      runFullPipelineBenchmark();
+      setIsBenchmarking(false);
+    }, 150);
+  };
 
   const copyCode = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
     setCopiedSnippet(id);
     setTimeout(() => setCopiedSnippet(null), 2000);
   };
-
-  const pipelineStages = [
-    { stage: 1, name: 'Audio Packet Acquisition', model: 'DPDK / eBPF Driver / WebRTC', latency: '2.1 ms', input: 'RTP Packets (UDP 5060/10000+)', output: 'Linear PCM Buffer (8k/16kHz)' },
-    { stage: 2, name: 'VAD & Codec Normalization', model: 'Silero VAD + Adaptive Kalman', latency: '3.5 ms', input: 'PCM Audio Chunks', output: 'Clean Active Speech Frames' },
-    { stage: 3, name: 'DSP Feature Extraction', model: 'LFCC, CQCC & Phase Engine', latency: '6.4 ms', input: 'Speech Frames (100ms)', output: 'Spectral, Cepstral & Phase Tensors' },
-    { stage: 4, name: 'Voice Clone Classification', model: 'AASIST + RawNet2 Ensemble', latency: '11.8 ms', input: 'LFCC / Raw Waveform', output: 'Synthetic Probability (P_synth)' },
-    { stage: 5, name: 'Speaker DNA Verification', model: 'ECAPA-TDNN (192-dim)', latency: '7.9 ms', input: 'Frame + Stored Voice DNA', output: 'Speaker Match (P_match)' },
-    { stage: 6, name: 'Stress & Emotion Analysis', model: 'SpeechBrain Acoustic Classifier', latency: '4.2 ms', input: 'Audio Spectrogram', output: 'Coercive Stress Index (S_emo)' },
-    { stage: 7, name: 'Streaming ASR & Threat Intent', model: 'Whisper Turbo + Qwen 2.5 LLM', latency: '10.2 ms', input: 'Acoustic Audio + Text', output: 'Scam Intent Vector (S_cra)' },
-    { stage: 8, name: 'VTS Mathematical Fusion', model: 'VTS Multi-Factor Matrix', latency: '0.4 ms', input: 'Stages 4-7 Vector Outputs', output: 'Unified Voice Trust Score (0-100)' },
-    { stage: 9, name: 'Real-Time Alert Dispatch', model: 'Rules Engine & Webhook', latency: '0.6 ms', input: 'VTS < Thresholds', output: 'In-Call Tone / Push Notification' },
-    { stage: 10, name: 'Inline SIP Mitigation', model: 'eBPF Kernel Drop / Dynamic Probe', latency: '0.8 ms', input: 'Policy Enforcement Matrix', output: 'Instant SIP BYE / Interactive Challenge' },
-  ];
 
   const dspTechniques = [
     { category: 'Spectral Domain', method: 'STFT Mel-Spectrogram (2048 FFT)', target: 'Formant tracking & unnatural harmonic spacing in neural vocoders' },
@@ -63,7 +85,7 @@ export const ArchitectureBlueprint: React.FC = () => {
     },
     {
       q: "Q3: What if an attacker creates a zero-shot voice clone of an authorized officer using only 3 seconds of harvested audio?",
-      a: "VoiceShield AI's Multi-Dimensional VTS formula evaluates 5 independent pillars simultaneously: Acoustic Anti-Spoofing (AASIST), 192-dim Voice DNA matching, Emotional/Panic stress, Conversational Scam Intent (Whisper + Gemini/Qwen), and STIR/SHAKEN metadata. Even if the voice sounds identical to human ears, phase dispersion and dynamic glottal challenge probes immediately flag the synthetic clone."
+      a: "VoiceShield AI's Multi-Dimensional VTS formula evaluates 5 independent pillars simultaneously: Acoustic Anti-Spoofing (AASIST), 192-dim Voice DNA matching, Emotional/Panic stress, Conversational Scam Intent (Whisper + Gemini/Qwen), and telemetry designed for compatibility with STIR/SHAKEN-based carrier verification. Even if the voice sounds identical to human ears, phase dispersion and dynamic glottal challenge probes immediately flag the synthetic clone."
     },
     {
       q: "Q4: How does the platform counter Indian 'Digital Arrest' and regional dialect scams?",
@@ -161,13 +183,13 @@ CREATE TABLE forensic_certificates_65b (
             </h2>
           </div>
           <p className="text-xs text-slate-400 mt-1 max-w-3xl leading-relaxed">
-            Production-grade real-time call streaming, WebRTC/SIP ingestion, sub-50ms AI inference, multi-factor Voice Trust Score (VTS) engine, and court-admissible Section 65B forensics.
+            Production-grade real-time call streaming, WebRTC/SIP ingestion, sub-50ms AI inference, multi-factor Voice Trust Score (VTS) engine, and forensics designed to align with Section 65B of the Indian Evidence Act evidentiary requirements.
           </p>
         </div>
 
         <div className="flex items-center gap-2 font-mono text-xs text-blue-400 bg-[#0B0F17] px-3.5 py-2 rounded-xl border border-white/[0.08] shadow-sm">
           <Award className="w-4 h-4 text-emerald-400" />
-          <span>Production-Ready Telecom AI</span>
+          <span>Hackathon Prototype — Production-Target Architecture</span>
         </div>
       </div>
 
@@ -206,14 +228,34 @@ CREATE TABLE forensic_certificates_65b (
       {/* 1. 10-Stage Pipeline */}
       {activeSection === 'pipeline' && (
         <div className="bg-[#111827] border border-white/[0.08] rounded-xl p-5 shadow-xl shadow-black/40 space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-mono font-bold text-white uppercase tracking-wider flex items-center gap-2">
-              <Cpu className="w-4 h-4 text-blue-400" />
-              10-Stage Synchronous Real-Time Telephony Inference Chain
-            </h3>
-            <span className="text-xs font-mono text-emerald-400 font-bold bg-emerald-950/60 px-3 py-1 rounded-full border border-emerald-800 shadow-sm">
-              Total Latency Budget: 38.4ms / 50ms Hard Limit
-            </span>
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-mono font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                <Cpu className="w-4 h-4 text-blue-400" />
+                10-Stage Synchronous Real-Time Telephony Inference Chain
+              </h3>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                Real-time measurements captured via <span className="font-mono text-cyan-300">performance.now()</span> during active audio stream processing.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={handleReRunBenchmark}
+                disabled={isBenchmarking}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/40 font-medium transition-all shadow-xs disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isBenchmarking ? 'animate-spin' : ''}`} />
+                <span>{isBenchmarking ? 'Benchmarking...' : 'Re-Run Benchmark'}</span>
+              </button>
+
+              <span className="text-xs font-mono text-emerald-400 font-bold bg-emerald-950/60 px-3 py-1.5 rounded-lg border border-emerald-800 shadow-sm flex items-center gap-1.5">
+                <Gauge className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Measured Total: {benchmarkState.totalMeasuredLatencyMs.toFixed(2)} ms</span>
+                <span className="text-slate-500">|</span>
+                <span className="text-slate-400 font-normal">SLA &lt; 50ms</span>
+              </span>
+            </div>
           </div>
 
           <div className="overflow-x-auto rounded-xl border border-white/[0.08]">
@@ -229,18 +271,56 @@ CREATE TABLE forensic_certificates_65b (
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.06] bg-[#111827]">
-                {pipelineStages.map(s => (
-                  <tr key={s.stage} className="hover:bg-white/[0.03] transition-colors">
-                    <td className="p-3 text-blue-400 font-bold">{s.stage}</td>
-                    <td className="p-3 font-bold text-slate-100">{s.name}</td>
-                    <td className="p-3 text-cyan-300">{s.model}</td>
-                    <td className="p-3 text-slate-400 text-[11px]">{s.input}</td>
-                    <td className="p-3 text-slate-300 text-[11px]">{s.output}</td>
-                    <td className="p-3 text-right font-bold text-emerald-400">{s.latency}</td>
-                  </tr>
-                ))}
+                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((stageNum) => {
+                  const s = benchmarkState.stages[stageNum] || INITIAL_STAGES[stageNum];
+                  const hasLiveMeasurement = s.isMeasuredLive && s.measuredLatencyMs !== null;
+
+                  return (
+                    <tr key={s.stage} className="hover:bg-white/[0.03] transition-colors">
+                      <td className="p-3 text-blue-400 font-bold">{s.stage}</td>
+                      <td className="p-3 font-bold text-slate-100">{s.name}</td>
+                      <td className="p-3 text-cyan-300">{s.model}</td>
+                      <td className="p-3 text-slate-400 text-[11px]">{s.input}</td>
+                      <td className="p-3 text-slate-300 text-[11px]">{s.output}</td>
+                      <td className="p-3 text-right">
+                        {hasLiveMeasurement ? (
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <span className="font-bold text-emerald-400">
+                              {s.measuredLatencyMs?.toFixed(2)} ms
+                            </span>
+                            <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold tracking-wider">
+                              Measured
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <span className="font-medium text-slate-300">
+                              {s.targetEstimatedLatency}
+                            </span>
+                            <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-300 border border-blue-500/30 font-semibold tracking-wider">
+                              Est.
+                            </span>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
+          </div>
+
+          {/* Footnote requested by specification */}
+          <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 pt-1 px-1">
+            <p className="flex items-center gap-1.5 text-slate-400 italic">
+              <span className="text-blue-400 font-bold">*</span>
+              Stages without a live frontend implementation show architectural target latency, not measured values.
+            </p>
+            {benchmarkState.lastBenchmarkRunTime && (
+              <span className="text-[10px] text-slate-400">
+                Last benchmarked: {new Date(benchmarkState.lastBenchmarkRunTime).toLocaleTimeString()}
+              </span>
+            )}
           </div>
         </div>
       )}
@@ -443,7 +523,7 @@ CREATE TABLE forensic_certificates_65b (
             <div className="p-3.5 bg-[#0B0F17] rounded-xl border border-white/[0.08] shadow-sm">
               <div className="text-blue-400 font-bold">w₅ = 0.10 (10%)</div>
               <div className="font-semibold text-white mt-1">S_META</div>
-              <div className="text-[10px] text-slate-400 mt-0.5">STIR/SHAKEN &amp; SIP Gateway Risk</div>
+              <div className="text-[10px] text-slate-400 mt-0.5">STIR/SHAKEN-Compatible Carrier &amp; SIP Gateway Risk</div>
             </div>
           </div>
         </div>

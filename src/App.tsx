@@ -12,11 +12,14 @@ import { VoiceDnaVault } from './components/VoiceDnaVault';
 import { FraudGraphNetwork } from './components/FraudGraphNetwork';
 import { ForensicCertificates } from './components/ForensicCertificates';
 import { ArchitectureBlueprint } from './components/ArchitectureBlueprint';
+import { EmailAlertSettingsModal } from './components/EmailAlertSettingsModal';
+import { ToastNotification } from './components/ToastNotification';
 import { AttackScenarioId } from './types/index';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<'upload_analysis' | 'interceptor' | 'mic_lab' | 'voice_dna' | 'fraud_graph' | 'forensics' | 'blueprint'>('upload_analysis');
   const [forensicScenarioId, setForensicScenarioId] = useState<AttackScenarioId>('digital_arrest_cbi');
+  const [isEmailSettingsOpen, setIsEmailSettingsOpen] = useState(false);
   const [systemHealth, setSystemHealth] = useState({
     status: 'OPERATIONAL',
     averageLatencyMs: 38.4,
@@ -38,6 +41,14 @@ export default function App() {
         }
       })
       .catch(console.error);
+
+    const handleOpenEmailSettings = () => {
+      setIsEmailSettingsOpen(true);
+    };
+    window.addEventListener('voiceshield:open_email_settings', handleOpenEmailSettings);
+    return () => {
+      window.removeEventListener('voiceshield:open_email_settings', handleOpenEmailSettings);
+    };
   }, []);
 
   const handleExportForensics = (scenarioId: AttackScenarioId) => {
@@ -59,12 +70,13 @@ export default function App() {
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         systemHealth={systemHealth}
+        onOpenEmailSettings={() => setIsEmailSettingsOpen(true)}
       />
 
       {/* Main App Container */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 relative z-10">
         {activeTab === 'upload_analysis' && (
-          <AudioUploadAnalysisLab />
+          <AudioUploadAnalysisLab onOpenEmailSettings={() => setIsEmailSettingsOpen(true)} />
         )}
 
         {activeTab === 'interceptor' && (
@@ -91,6 +103,15 @@ export default function App() {
           <ArchitectureBlueprint />
         )}
       </main>
+
+      {/* Toast Notification Container for Real-Time Alert Confirmations */}
+      <ToastNotification />
+
+      {/* Email Alert Settings Modal */}
+      <EmailAlertSettingsModal
+        isOpen={isEmailSettingsOpen}
+        onClose={() => setIsEmailSettingsOpen(false)}
+      />
 
       {/* Footer / Geometric Telemetry Bar */}
       <footer className="h-11 bg-[#080C14] border-t border-white/[0.08] flex items-center justify-between px-6 text-[11px] font-mono text-slate-400 relative z-10">

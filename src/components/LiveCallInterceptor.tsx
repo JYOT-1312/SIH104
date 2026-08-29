@@ -52,13 +52,16 @@ export const LiveCallInterceptor: React.FC<LiveCallInterceptorProps> = ({ onExpo
   const [probeStatus, setProbeStatus] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [scenariosList, setScenariosList] = useState<any[]>([]);
+  const [isLoadingScenarios, setIsLoadingScenarios] = useState(true);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const scenarioCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const frameCountRef = useRef(0);
   const timerRef = useRef<any>(null);
 
   // Fetch scenarios list
   useEffect(() => {
+    setIsLoadingScenarios(true);
     fetch('/api/calls/scenarios')
       .then(res => {
         const ct = res.headers.get('content-type');
@@ -72,7 +75,10 @@ export const LiveCallInterceptor: React.FC<LiveCallInterceptorProps> = ({ onExpo
           setScenariosList(data.scenarios);
         }
       })
-      .catch(console.error);
+      .catch(console.error)
+      .finally(() => {
+        setIsLoadingScenarios(false);
+      });
   }, []);
 
   // Fetch session on scenario change
@@ -179,6 +185,127 @@ export const LiveCallInterceptor: React.FC<LiveCallInterceptorProps> = ({ onExpo
       if (timerRef.current) clearInterval(timerRef.current);
     };
   }, [isPlaying, scenarioId, codec, session]);
+
+  // Target Threat Scenario Simulation Canvas Visualizer (Scrolling Waveform with Threat Highlight Region)
+  useEffect(() => {
+    const canvas = scenarioCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let animId: number;
+    let offset = 0;
+
+    const render = () => {
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.fillStyle = '#050B14';
+      ctx.fillRect(0, 0, w, h);
+
+      // Draw horizontal grid lines
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
+      ctx.lineWidth = 1;
+      for (let y = 15; y < h; y += 20) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+
+      // Draw vertical grid lines
+      for (let x = 0; x < w; x += 40) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, h);
+        ctx.stroke();
+      }
+
+      const isSynthetic = session ? (session.syntheticProbability > 60 || session.isSynthetic) : (scenarioId !== 'legitimate_executive');
+      const threatStartX = w * 0.42;
+      const threatEndX = w * 0.85;
+
+      // Draw Red Threat Highlight Region if scenario is synthetic
+      if (isSynthetic) {
+        // Shaded red highlight background
+        const gradient = ctx.createLinearGradient(threatStartX, 0, threatEndX, 0);
+        gradient.addColorStop(0, 'rgba(239, 68, 68, 0.04)');
+        gradient.addColorStop(0.3, 'rgba(239, 68, 68, 0.22)');
+        gradient.addColorStop(0.7, 'rgba(239, 68, 68, 0.22)');
+        gradient.addColorStop(1, 'rgba(239, 68, 68, 0.04)');
+        
+        ctx.fillStyle = gradient;
+        ctx.fillRect(threatStartX, 0, threatEndX - threatStartX, h);
+
+        // Dashed threat zone boundary lines
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(threatStartX, 0);
+        ctx.lineTo(threatStartX, h);
+        ctx.moveTo(threatEndX, 0);
+        ctx.lineTo(threatEndX, h);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Threat highlight label
+        ctx.fillStyle = '#ef4444';
+        ctx.font = '10px monospace';
+        ctx.fillText('CRITICAL THREAT INGESTION WINDOW [VOCODER SPIKE]', threatStartX + 8, 16);
+      } else {
+        // Authentic marker
+        ctx.fillStyle = '#10b981';
+        ctx.font = '10px monospace';
+        ctx.fillText('VERIFIED AUTHENTIC HUMAN SPEECH STREAM', 14, 16);
+      }
+
+      // Draw Scrolling Waveform Line
+      ctx.lineWidth = 2;
+      const midY = h / 2 + 5;
+      const step = 2;
+      
+      offset += isPlaying ? 2.5 : 0;
+
+      for (let x = 0; x < w; x += step) {
+        const inThreatZone = isSynthetic && x >= threatStartX && x <= threatEndX;
+        const t = (x + offset) * 0.035;
+
+        let amp = 18;
+        if (inThreatZone) {
+          // Exaggerate synthetic phase glitch and jagged harmonics
+          amp = 28 + Math.sin(t * 3.5) * 10;
+        } else {
+          amp = 14 * Math.sin(t * 0.5);
+        }
+
+        const y = midY + Math.sin(t) * amp + Math.sin(t * 2.3) * (amp * 0.4) + (inThreatZone ? (Math.random() - 0.5) * 6 : 0);
+
+        ctx.strokeStyle = inThreatZone ? '#ef4444' : (isSynthetic ? '#f43f5e' : '#38bdf8');
+        
+        if (x === 0) {
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+        } else {
+          ctx.lineTo(x, y);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+        }
+      }
+
+      // Time markers on bottom
+      ctx.fillStyle = '#64748b';
+      ctx.font = '9px monospace';
+      ctx.fillText('0.00s', 8, h - 6);
+      ctx.fillText('2.50s', w / 2 - 12, h - 6);
+      ctx.fillText('5.00s [LIVE]', w - 65, h - 6);
+
+      animId = requestAnimationFrame(render);
+    };
+
+    render();
+    return () => cancelAnimationFrame(animId);
+  }, [isPlaying, session, scenarioId]);
 
   // Audio Canvas Spectrogram Visualizer
   useEffect(() => {
@@ -353,28 +480,56 @@ export const LiveCallInterceptor: React.FC<LiveCallInterceptorProps> = ({ onExpo
             <span className="text-[11px] text-blue-400 font-mono bg-blue-950/40 px-2 py-0.5 rounded-md border border-blue-800/40">NODE_CLUSTER: #042</span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
-            {scenariosList.map(s => (
-              <button
-                key={s.id}
-                onClick={() => setScenarioId(s.id)}
-                className={`text-left p-3.5 rounded-xl border transition-all text-xs flex flex-col justify-between ${
-                  scenarioId === s.id
-                    ? 'bg-blue-600/15 border-blue-500/50 text-blue-100 shadow-md shadow-blue-500/10 ring-1 ring-blue-500/30'
-                    : 'bg-[#0B0F17]/80 border-white/[0.06] text-slate-300 hover:border-white/[0.15] hover:bg-[#162032]'
-                }`}
-              >
-                <div className="font-semibold text-slate-100 line-clamp-1">{s.title.split(':')[0]}</div>
-                <div className="text-[11px] text-slate-400 mt-1 line-clamp-1">{s.threatType}</div>
-                <div className="mt-3 pt-2 border-t border-white/[0.06] flex items-center justify-between text-[10px] font-mono">
-                  <span className={`px-1.5 py-0.5 rounded-md font-bold ${s.isSynthetic ? 'bg-red-500/10 text-red-400 border border-red-500/20' : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'}`}>
-                    {s.isSynthetic ? 'AI CLONE' : 'HUMAN AUTH'}
-                  </span>
-                  <span className="text-slate-400">{s.codec}</span>
-                </div>
-              </button>
-            ))}
+          {/* Real-Time Target Threat Scenario Simulation Canvas */}
+          <div className="relative mb-4 rounded-xl overflow-hidden border border-white/[0.08] bg-[#050B14]">
+            {isLoadingScenarios && (
+              <div className="absolute inset-0 bg-[#050B14]/90 backdrop-blur-xs flex items-center justify-center z-10 font-mono text-xs text-blue-400 gap-2">
+                <Activity className="w-4 h-4 animate-spin text-blue-400" />
+                <span>Initializing Target Threat Scenario Matrix...</span>
+              </div>
+            )}
+            <canvas
+              ref={scenarioCanvasRef}
+              width={700}
+              height={100}
+              className="w-full h-24 block"
+            />
           </div>
+
+          {isLoadingScenarios ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+              {[1, 2, 3, 4, 5, 6].map(i => (
+                <div key={i} className="h-24 rounded-xl bg-[#0B0F17] border border-white/[0.04] p-3.5 animate-pulse flex flex-col justify-between">
+                  <div className="h-3 bg-slate-800 rounded w-3/4"></div>
+                  <div className="h-2.5 bg-slate-800/60 rounded w-1/2"></div>
+                  <div className="h-2 bg-slate-800/40 rounded w-1/3"></div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+              {scenariosList.map(s => (
+                <button
+                  key={s.id}
+                  onClick={() => setScenarioId(s.id)}
+                  className={`text-left p-3.5 rounded-xl border transition-all text-xs flex flex-col justify-between cursor-pointer ${
+                    scenarioId === s.id
+                      ? 'bg-blue-600/15 border-blue-500/50 text-blue-100 shadow-md shadow-blue-500/10 ring-1 ring-blue-500/30'
+                      : 'bg-[#0B0F17]/80 border-white/[0.06] text-slate-300 hover:border-white/[0.15] hover:bg-[#162032]'
+                  }`}
+                >
+                  <div className="font-semibold text-slate-100 line-clamp-1">{s.title.split(':')[0]}</div>
+                  <div className="text-[11px] text-slate-400 mt-1 line-clamp-1">{s.threatType}</div>
+                  <div className="mt-3 pt-2 border-t border-white/[0.06] flex items-center justify-between text-[10px] font-mono">
+                    <span className={`px-1.5 py-0.5 rounded-md font-bold ${s.isSynthetic ? 'bg-red-500/10 text-red-400 border border-red-500/20' : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'}`}>
+                      {s.isSynthetic ? 'AI CLONE' : 'HUMAN AUTH'}
+                    </span>
+                    <span className="text-slate-400">{s.codec}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Codec Degradation Switcher */}
