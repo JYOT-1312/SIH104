@@ -1,6 +1,6 @@
 {
   "name": "VoiceShield AI",
-  "description": "National-Scale Real-Time Voice Trust and Anti-Impersonation Platform featuring sub-50ms DSP extraction, AI anti-spoofing (AASIST/RawNet2), Voice DNA verification, Digital Arrest defense, and live telephony threat mitigation.",
+  "description": "Pan-India Real-Time Voice-Cloning Detection & Multilingual Cyber-Defense Platform covering all 22 Eighth Schedule Indian languages, automated language identification (LID), code-switching transcription, and zero-shot impersonation mitigation for SIH 2026 PS-26104.",
   "requestFramePermissions": [
     "microphone"
   ],

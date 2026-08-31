@@ -5,6 +5,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Header } from './components/Header';
+import { PanIndiaMultilingualLab } from './components/PanIndiaMultilingualLab';
 import { AudioUploadAnalysisLab } from './components/AudioUploadAnalysisLab';
 import { LiveCallInterceptor } from './components/LiveCallInterceptor';
 import { LiveMicTestingLab } from './components/LiveMicTestingLab';
@@ -17,7 +18,8 @@ import { ToastNotification } from './components/ToastNotification';
 import { AttackScenarioId } from './types/index';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<'upload_analysis' | 'interceptor' | 'mic_lab' | 'voice_dna' | 'fraud_graph' | 'forensics' | 'blueprint'>('upload_analysis');
+  const [activeTab, setActiveTab] = useState<'multilingual_lab' | 'upload_analysis' | 'interceptor' | 'mic_lab' | 'voice_dna' | 'fraud_graph' | 'forensics' | 'blueprint'>('multilingual_lab');
+  const [currentLanguage, setCurrentLanguage] = useState<string>('en');
   const [forensicScenarioId, setForensicScenarioId] = useState<AttackScenarioId>('digital_arrest_cbi');
   const [isEmailSettingsOpen, setIsEmailSettingsOpen] = useState(false);
   const [systemHealth, setSystemHealth] = useState({
@@ -70,11 +72,17 @@ export default function App() {
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         systemHealth={systemHealth}
+        currentLanguage={currentLanguage}
+        onLanguageChange={(lang) => setCurrentLanguage(lang)}
         onOpenEmailSettings={() => setIsEmailSettingsOpen(true)}
       />
 
       {/* Main App Container */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 relative z-10">
+        {activeTab === 'multilingual_lab' && (
+          <PanIndiaMultilingualLab onOpenEmailSettings={() => setIsEmailSettingsOpen(true)} />
+        )}
+
         {activeTab === 'upload_analysis' && (
           <AudioUploadAnalysisLab onOpenEmailSettings={() => setIsEmailSettingsOpen(true)} />
         )}
@@ -117,18 +125,17 @@ export default function App() {
       <footer className="h-11 bg-[#080C14] border-t border-white/[0.08] flex items-center justify-between px-6 text-[11px] font-mono text-slate-400 relative z-10">
         <div className="flex items-center gap-3">
           <span className="font-semibold text-slate-300">&copy; 2026 VOICESHIELD AI</span>
-          <span className="text-slate-700">|</span>
-          <span className="text-slate-400">SMART INDIA HACKATHON GRAND FINALE</span>
         </div>
         <div className="flex items-center gap-6">
-          <span className="hidden sm:inline text-slate-500">REGION: <span className="text-slate-300">ASIA-SOUTH-1</span></span>
+          <span className="hidden sm:inline text-slate-500">REGION: <span className="text-slate-300">ASIA-SOUTH-1 (PAN-INDIA)</span></span>
           <span className="hidden md:inline text-slate-500">CLUSTER: <span className="text-slate-300">SHIELD-ALPHA-042</span></span>
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-            <span className="text-emerald-400 font-bold text-[10px] tracking-wider">SECURE TUNNEL ACTIVE</span>
+            <span className="text-emerald-400 font-bold text-[10px] tracking-wider">22-LANG TUNNEL ACTIVE</span>
           </div>
         </div>
       </footer>
     </div>
   );
 }
+
