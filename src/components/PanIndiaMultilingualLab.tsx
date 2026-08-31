@@ -228,17 +228,7 @@ export const PanIndiaMultilingualLab: React.FC<PanIndiaMultilingualLabProps> = (
             <span>5. Pan-India Dataset Strategy</span>
           </button>
 
-          <button
-            onClick={() => setActiveSubSection('sih_roadmap')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
-              activeSubSection === 'sih_roadmap'
-                ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/30 ring-1 ring-emerald-400'
-                : 'bg-white/[0.03] text-slate-300 hover:bg-white/[0.08] hover:text-white border border-white/[0.06]'
-            }`}
-          >
-            <Award className="w-3.5 h-3.5" />
-            <span>6. SIH 2026 PS-26104 National Blueprint</span>
-          </button>
+
         </div>
       </div>
 
@@ -901,102 +891,7 @@ export const PanIndiaMultilingualLab: React.FC<PanIndiaMultilingualLabProps> = (
         </div>
       )}
 
-      {/* SUB-SECTION 6: SIH 2026 PS-26104 NATIONAL BLUEPRINT */}
-      {activeSubSection === 'sih_roadmap' && (
-        <div className="space-y-6">
-          <div className="p-6 rounded-2xl bg-gradient-to-br from-[#0C1A2E] via-[#0D223D] to-[#0A1424] border border-emerald-500/30 shadow-2xl space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="space-y-1">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-mono font-bold">
-                  <Award className="w-3.5 h-3.5" />
-                  SMART INDIA HACKATHON (SIH) 2026 // PROBLEM STATEMENT 26104
-                </div>
-                <h2 className="text-xl sm:text-2xl font-bold text-white font-sans">
-                  Nationwide Multilingual Implementation Blueprint
-                </h2>
-                <p className="text-xs text-slate-300 max-w-3xl">
-                  Strategic architecture for scaling VoiceShield AI across the Indian telecom grid, core banking networks, 
-                  and the National Cybercrime Reporting Portal (I4C 1930 Helpline).
-                </p>
-              </div>
-
-              <div className="p-3 rounded-xl bg-black/40 border border-white/[0.1] text-right font-mono">
-                <span className="text-xs text-slate-400 block">National Readiness</span>
-                <span className="text-lg font-bold text-emerald-400">TRL-7 (Field Tested)</span>
-              </div>
-            </div>
-
-            {/* 5 Strategic Deployment Pillars */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {/* Pillar 1 */}
-              <div className="p-4 rounded-xl bg-slate-900/90 border border-emerald-500/20 space-y-2">
-                <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold">
-                  <Landmark className="w-4 h-4" />
-                </div>
-                <h3 className="text-sm font-bold text-white">1. Financial Fraud &amp; UPI Shield</h3>
-                <p className="text-xs text-slate-300 leading-relaxed">
-                  Real-time webhook integration with NPCI and Core Banking Systems (CBS) to trigger automated 15-minute freeze on high-risk RTGS/NEFT accounts when executive voice-clones are detected.
-                </p>
-              </div>
-
-              {/* Pillar 2 */}
-              <div className="p-4 rounded-xl bg-slate-900/90 border border-blue-500/20 space-y-2">
-                <div className="w-8 h-8 rounded-lg bg-blue-500/20 text-blue-400 flex items-center justify-center font-bold">
-                  <Building2 className="w-4 h-4" />
-                </div>
-                <h3 className="text-sm font-bold text-white">2. Government &amp; I4C Adoption</h3>
-                <p className="text-xs text-slate-300 leading-relaxed">
-                  Automated generation of legally binding Section 65B Electronic Evidence Certificates dispatched directly to the Ministry of Home Affairs (MHA) 1930 Cybercrime Helpline.
-                </p>
-              </div>
-
-              {/* Pillar 3 */}
-              <div className="p-4 rounded-xl bg-slate-900/90 border border-cyan-500/20 space-y-2">
-                <div className="w-8 h-8 rounded-lg bg-cyan-500/20 text-cyan-400 flex items-center justify-center font-bold">
-                  <PhoneForwarded className="w-4 h-4" />
-                </div>
-                <h3 className="text-sm font-bold text-white">3. Telecom IMS / VoLTE Core Integration</h3>
-                <p className="text-xs text-slate-300 leading-relaxed">
-                  Kernel-level eBPF &amp; DPDK zero-copy RTP packet inspection deployed at Telecom Service Provider (Jio, Airtel, Vi, BSNL) SBC gateways with &lt;38.4ms latency budget.
-                </p>
-              </div>
-
-              {/* Pillar 4 */}
-              <div className="p-4 rounded-xl bg-slate-900/90 border border-indigo-500/20 space-y-2">
-                <div className="w-8 h-8 rounded-lg bg-indigo-500/20 text-indigo-400 flex items-center justify-center font-bold">
-                  <Globe className="w-4 h-4" />
-                </div>
-                <h3 className="text-sm font-bold text-white">4. Rural Citizen &amp; Vernacular Defense</h3>
-                <p className="text-xs text-slate-300 leading-relaxed">
-                  Protecting non-English-speaking elderly and rural citizens from 'Digital Arrest' scams through immediate regional IVR voice prompts in Hindi, Gujarati, Tamil, Marathi, Bengali, and Telugu.
-                </p>
-              </div>
-
-              {/* Pillar 5 */}
-              <div className="p-4 rounded-xl bg-slate-900/90 border border-yellow-500/20 space-y-2">
-                <div className="w-8 h-8 rounded-lg bg-yellow-500/20 text-yellow-400 flex items-center justify-center font-bold">
-                  <Layers className="w-4 h-4" />
-                </div>
-                <h3 className="text-sm font-bold text-white">5. Dynamic Interactive Active Probing</h3>
-                <p className="text-xs text-slate-300 leading-relaxed">
-                  Real-time injection of vernacular challenge-response phrases (e.g. 'કૃપા કરીને કોડ ૮૯૪ બોલો') to expose neural vocoder synthesis lag (&gt;250ms latency failure).
-                </p>
-              </div>
-
-              {/* Pillar 6 */}
-              <div className="p-4 rounded-xl bg-slate-900/90 border border-purple-500/20 space-y-2">
-                <div className="w-8 h-8 rounded-lg bg-purple-500/20 text-purple-400 flex items-center justify-center font-bold">
-                  <ShieldCheck className="w-4 h-4" />
-                </div>
-                <h3 className="text-sm font-bold text-white">6. Syndicate Graph Intelligence</h3>
-                <p className="text-xs text-slate-300 leading-relaxed">
-                  Real-time neural graph clustering correlating unauthenticated VoIP SIP trunks, Mewat/Jamtara cell towers, mule UPI accounts, and synthetic vocoder hashes nationwide.
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* SUB-SECTION 6: SIH 2026 PS-26104 NATIONAL BLUEPRINT - REMOVED */}
     </div>
   );
 };

@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { ShieldCheck, Activity, Radio, Cpu, PhoneCall, AlertTriangle, FileText, Network, Mic, Database, UploadCloud, Mail, Settings, Languages, ChevronDown, Check, Globe } from 'lucide-react';
+import { ShieldCheck, Activity, Radio, Cpu, PhoneCall, AlertTriangle, FileText, Network, Mic, Database, UploadCloud, Mail, Settings, Languages, ChevronDown, Check, Globe, WifiOff } from 'lucide-react';
 import { ALL_22_INDIAN_LANGUAGES, UI_TRANSLATIONS } from '../utils/multilingualData';
 
 interface HeaderProps {
-  activeTab: 'upload_analysis' | 'interceptor' | 'mic_lab' | 'voice_dna' | 'fraud_graph' | 'forensics' | 'blueprint' | 'multilingual_lab';
-  setActiveTab: (tab: 'upload_analysis' | 'interceptor' | 'mic_lab' | 'voice_dna' | 'fraud_graph' | 'forensics' | 'blueprint' | 'multilingual_lab') => void;
+  activeTab: 'upload_analysis' | 'interceptor' | 'mic_lab' | 'voice_dna' | 'fraud_graph' | 'forensics' | 'blueprint' | 'multilingual_lab' | 'rural_edge';
+  setActiveTab: (tab: 'upload_analysis' | 'interceptor' | 'mic_lab' | 'voice_dna' | 'fraud_graph' | 'forensics' | 'blueprint' | 'multilingual_lab' | 'rural_edge') => void;
   systemHealth: {
     status: string;
     averageLatencyMs: number;
@@ -153,7 +153,20 @@ export const Header: React.FC<HeaderProps> = ({
             }`}
           >
             <Languages className={`w-3.5 h-3.5 ${activeTab === 'multilingual_lab' ? 'text-white animate-pulse' : 'text-blue-400'}`} />
-            <span className="font-bold">{t.navMultilingual}</span>
+            <span className="font-bold">{t.tabMultilingual}</span>
+          </button>
+
+          <button
+            id="tab-rural-edge"
+            onClick={() => setActiveTab('rural_edge')}
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+              activeTab === 'rural_edge'
+                ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-semibold shadow-md shadow-emerald-600/30 ring-1 ring-emerald-400/40'
+                : 'text-slate-300 hover:text-white hover:bg-white/[0.04]'
+            }`}
+          >
+            <WifiOff className={`w-3.5 h-3.5 ${activeTab === 'rural_edge' ? 'text-white' : 'text-emerald-400'}`} />
+            <span className="font-bold">{t.tabRuralEdge}</span>
           </button>
 
           <button
@@ -166,7 +179,7 @@ export const Header: React.FC<HeaderProps> = ({
             }`}
           >
             <UploadCloud className={`w-3.5 h-3.5 ${activeTab === 'upload_analysis' ? 'text-white' : 'text-blue-400'}`} />
-            <span>{t.navAudioUpload}</span>
+            <span>{t.tabUploadLab}</span>
           </button>
 
           <button
@@ -179,7 +192,7 @@ export const Header: React.FC<HeaderProps> = ({
             }`}
           >
             <PhoneCall className={`w-3.5 h-3.5 ${activeTab === 'interceptor' ? 'text-white' : 'text-blue-400'}`} />
-            <span>{t.navLiveInterceptor}</span>
+            <span>{t.tabInterceptor}</span>
           </button>
 
           <button
@@ -192,7 +205,7 @@ export const Header: React.FC<HeaderProps> = ({
             }`}
           >
             <Mic className={`w-3.5 h-3.5 ${activeTab === 'mic_lab' ? 'text-white' : 'text-cyan-400'}`} />
-            <span>{t.navMicDspLab}</span>
+            <span>{t.tabMicLab}</span>
           </button>
 
           <button
@@ -205,7 +218,7 @@ export const Header: React.FC<HeaderProps> = ({
             }`}
           >
             <Database className={`w-3.5 h-3.5 ${activeTab === 'voice_dna' ? 'text-white' : 'text-emerald-400'}`} />
-            <span>{t.navVoiceVault}</span>
+            <span>{t.tabVoiceDna}</span>
           </button>
 
           <button
@@ -218,7 +231,7 @@ export const Header: React.FC<HeaderProps> = ({
             }`}
           >
             <Network className={`w-3.5 h-3.5 ${activeTab === 'fraud_graph' ? 'text-white' : 'text-indigo-400'}`} />
-            <span>{t.navFraudGraph}</span>
+            <span>{t.tabFraudGraph}</span>
           </button>
 
           <button
@@ -231,7 +244,7 @@ export const Header: React.FC<HeaderProps> = ({
             }`}
           >
             <FileText className={`w-3.5 h-3.5 ${activeTab === 'forensics' ? 'text-white' : 'text-amber-400'}`} />
-            <span>{t.navForensics}</span>
+            <span>{t.tabForensics}</span>
           </button>
 
           <button
@@ -244,7 +257,7 @@ export const Header: React.FC<HeaderProps> = ({
             }`}
           >
             <Cpu className={`w-3.5 h-3.5 ${activeTab === 'blueprint' ? 'text-white' : 'text-slate-400'}`} />
-            <span>{t.navArchitecture}</span>
+            <span>{t.tabBlueprint}</span>
           </button>
         </nav>
       </div>

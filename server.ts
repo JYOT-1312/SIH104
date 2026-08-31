@@ -14,6 +14,7 @@ import {
 } from './server/callSimulator';
 import { analyzeConversationalRisk } from './server/gemini';
 import { generateSection65BCertificate } from './server/forensics';
+import { generateChatResponse } from './server/chat';
 import { AttackScenarioId, TelecomCodec, VoiceDNAProfile } from './src/types/index';
 
 dotenv.config();
@@ -292,6 +293,18 @@ async function startServer() {
       });
     } catch (err: any) {
       res.status(500).json({ error: "Analysis failed", details: err?.message });
+    }
+  });
+
+  // API 13: Gemini Chatbot Endpoint
+  app.post('/api/chat', async (req, res) => {
+    try {
+      const { messages, systemInstruction } = req.body;
+      const reply = await generateChatResponse(messages, systemInstruction);
+      res.json({ text: reply });
+    } catch (err: any) {
+      console.error("Chat API Error:", err);
+      res.status(500).json({ error: "Failed to generate chat response", details: err?.message });
     }
   });
 

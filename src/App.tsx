@@ -13,12 +13,13 @@ import { VoiceDnaVault } from './components/VoiceDnaVault';
 import { FraudGraphNetwork } from './components/FraudGraphNetwork';
 import { ForensicCertificates } from './components/ForensicCertificates';
 import { ArchitectureBlueprint } from './components/ArchitectureBlueprint';
+import { RuralEdgeArchitecture } from './components/RuralEdgeArchitecture';
 import { EmailAlertSettingsModal } from './components/EmailAlertSettingsModal';
 import { ToastNotification } from './components/ToastNotification';
 import { AttackScenarioId } from './types/index';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<'multilingual_lab' | 'upload_analysis' | 'interceptor' | 'mic_lab' | 'voice_dna' | 'fraud_graph' | 'forensics' | 'blueprint'>('multilingual_lab');
+  const [activeTab, setActiveTab] = useState<'multilingual_lab' | 'rural_edge' | 'upload_analysis' | 'interceptor' | 'mic_lab' | 'voice_dna' | 'fraud_graph' | 'forensics' | 'blueprint'>('multilingual_lab');
   const [currentLanguage, setCurrentLanguage] = useState<string>('en');
   const [forensicScenarioId, setForensicScenarioId] = useState<AttackScenarioId>('digital_arrest_cbi');
   const [isEmailSettingsOpen, setIsEmailSettingsOpen] = useState(false);
@@ -109,6 +110,10 @@ export default function App() {
 
         {activeTab === 'blueprint' && (
           <ArchitectureBlueprint />
+        )}
+
+        {activeTab === 'rural_edge' && (
+          <RuralEdgeArchitecture />
         )}
       </main>
 
