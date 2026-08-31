@@ -566,6 +566,8 @@ export const AudioUploadAnalysisLab: React.FC<AudioUploadAnalysisLabProps> = ({ 
   // File Input Ref for click-to-open
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const countUpAnimRef = useRef<number | null>(null);
+  const analysisRequestIdRef = useRef<number>(0);
+  const [isPresetTransitioning, setIsPresetTransitioning] = useState(false);
 
   // Interactive Live States for each Step
   // Step 2 Whisper states
@@ -634,7 +636,7 @@ export const AudioUploadAnalysisLab: React.FC<AudioUploadAnalysisLabProps> = ({ 
   const currentBenchmark = getBenchmarkResults(selectedPreset.name, selectedPreset);
 
   // Trigger 1.5s count-up animation
-  const runScoreCountUp = (targetPreset: SampleAudioPreset, customMatch: number | null) => {
+  const runScoreCountUp = (targetPreset: SampleAudioPreset, customMatch: number | null, reqId?: number) => {
     setIsCountingUp(true);
     setCountUpFinished(false);
 
@@ -642,6 +644,7 @@ export const AudioUploadAnalysisLab: React.FC<AudioUploadAnalysisLabProps> = ({ 
       cancelAnimationFrame(countUpAnimRef.current);
     }
 
+    const currentReq = reqId ?? analysisRequestIdRef.current;
     const benchmark = getBenchmarkResults(targetPreset.name, targetPreset);
     const speakerMatch = customMatch ?? benchmark.step4.speakerMatch;
     const synthConf = benchmark.step3.syntheticProbability;
@@ -651,9 +654,12 @@ export const AudioUploadAnalysisLab: React.FC<AudioUploadAnalysisLabProps> = ({ 
     const targetLfcc = targetPreset.category === 'Synthetic Clone' ? 84 : 41;
 
     const startTime = performance.now();
-    const duration = 1500; // 1.5s count up
+    const duration = 1200; // Smooth count up
 
     const animate = (now: number) => {
+      // Abort if request became stale
+      if (analysisRequestIdRef.current !== currentReq) return;
+
       const elapsed = now - startTime;
       const progress = Math.min(1, elapsed / duration);
       const ease = 1 - Math.pow(1 - progress, 3);
@@ -693,26 +699,27 @@ export const AudioUploadAnalysisLab: React.FC<AudioUploadAnalysisLabProps> = ({ 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      const nextReqId = ++analysisRequestIdRef.current;
       setUploadedFile(file);
       const isAuthentic = file.name.toLowerCase().includes('authentic') || file.name.toLowerCase().includes('human') || file.name.toLowerCase().includes('real');
       
       const customPreset: SampleAudioPreset = {
         id: `custom_${Date.now()}`,
-        name: file.name,
+        name: `Custom: ${file.name}`,
         category: isAuthentic ? 'Authentic Voice' : 'Synthetic Clone',
-        caller: 'Custom Stream: ' + file.name,
-        targetProfile: 'Sunil Sharma (Managing Director)',
-        description: `Uploaded User File: ${file.name} (${(file.size / 1024).toFixed(1)} KB) - Linear PCM16 Enclosure`,
+        caller: 'Custom Audio Stream: ' + file.name,
+        targetProfile: 'Executive Voice DNA Profile (Custom Ingestion)',
+        description: `Uploaded User File: ${file.name} (${(file.size / 1024).toFixed(1)} KB) - Real-time acoustic pipeline analysis`,
         expectedResult: isAuthentic ? 'AUTHENTIC_VERIFIED' : 'CRITICAL_CLONE',
-        durationSec: 6.4,
-        syntheticConfidence: isAuthentic ? 2.4 : 95.8,
-        speakerMatch: isAuthentic ? 94.2 : 18.6,
-        vts: isAuthentic ? 91 : 9,
+        durationSec: Math.max(3.0, Math.min(15.0, +(file.size / 32000).toFixed(1))),
+        syntheticConfidence: isAuthentic ? 3.8 : 94.2,
+        speakerMatch: isAuthentic ? 93.5 : 21.0,
+        vts: isAuthentic ? 89 : 11,
         transcript: isAuthentic
-          ? "Good morning team, let us review the compliance reports and confirm all SOC2 audit logs are synced before Friday."
-          : `Namaste, this is an urgent instruction regarding the payment transfer for ${file.name.replace(/\.[^/.]+$/, "")}. Authorize the transaction immediately without delaying for email sign-off.`,
-        threatKeywords: isAuthentic ? [] : ["urgent instruction", "payment transfer", "immediately", "without delaying"],
-        vocoderArtifact: isAuthentic ? "None (Natural Organic Harmonics & Vocal Cord Elasticity)" : "HiFi-GAN Phase Discontinuity at 3.84 kHz + LPC Residual Rigidity",
+          ? `[Custom Human Stream: "${file.name}"] Verified natural glottal pulses, physiological vocal tract elasticity, and harmonic phase alignment.`
+          : `[Custom Suspicious Stream: "${file.name}"] Urgent notification detected with synthetic neural vocoder phase discontinuity.`,
+        threatKeywords: isAuthentic ? [] : ["urgent transfer", "immediate payment", "bypass authorization"],
+        vocoderArtifact: isAuthentic ? "None (Natural Organic Harmonics & Vocal Cord Elasticity)" : "Phase Discontinuity & Vocoder Inversion Artifacts",
         fileObj: file
       };
       setIsIdle(false);
@@ -722,15 +729,16 @@ export const AudioUploadAnalysisLab: React.FC<AudioUploadAnalysisLabProps> = ({ 
       setIsCallDropped(false);
       setI4cTokenDispatched(false);
       setCognitiveChallengeCode(null);
-      runScoreCountUp(customPreset, null);
-      runFullPipelineAnalysis(customPreset);
+      runScoreCountUp(customPreset, null, nextReqId);
+      runFullPipelineAnalysis(customPreset, nextReqId);
     }
   };
 
-  // Select Preset Handler
+  // Select Preset Handler with race-condition hardening & smooth transition state
   const handleSelectPreset = (p: SampleAudioPreset) => {
+    const nextReqId = ++analysisRequestIdRef.current;
     setIsIdle(false);
-    setSelectedPreset(p);
+    setIsPresetTransitioning(true);
     setUploadedFile(null);
     setFastApiResult(null);
     setCustomTranscriptText(null);
@@ -738,8 +746,15 @@ export const AudioUploadAnalysisLab: React.FC<AudioUploadAnalysisLabProps> = ({ 
     setIsCallDropped(false);
     setI4cTokenDispatched(false);
     setCognitiveChallengeCode(null);
-    runScoreCountUp(p, null);
-    runFullPipelineAnalysis(p);
+    
+    // Smooth 220ms transition to prevent score flashing between rapid clicks
+    setTimeout(() => {
+      if (analysisRequestIdRef.current !== nextReqId) return;
+      setIsPresetTransitioning(false);
+      setSelectedPreset(p);
+      runScoreCountUp(p, null, nextReqId);
+      runFullPipelineAnalysis(p, nextReqId);
+    }, 220);
   };
 
   // Dynamic VTS Calculation based on weights & current preset
@@ -756,7 +771,8 @@ export const AudioUploadAnalysisLab: React.FC<AudioUploadAnalysisLabProps> = ({ 
   const currentRiskLevel = calculatedVts < 40 ? 'CRITICAL' : calculatedVts < 60 ? 'HIGH' : calculatedVts < 85 ? 'MEDIUM' : 'SAFE';
 
   // Run full 7-step analysis
-  const runFullPipelineAnalysis = async (presetToRun = selectedPreset) => {
+  const runFullPipelineAnalysis = async (presetToRun = selectedPreset, reqId?: number) => {
+    const currentReq = reqId ?? analysisRequestIdRef.current;
     setIsAnalyzing(true);
     setActiveStep(1);
     setIsPlaying(false);
@@ -767,12 +783,14 @@ export const AudioUploadAnalysisLab: React.FC<AudioUploadAnalysisLabProps> = ({ 
       // Step 1: Upload & Packet Acquisition
       const rawPcm = measureAudioCapture(16000, 100);
       const vadRes = measureVADAndNormalization(rawPcm);
-      await new Promise(r => setTimeout(r, 250));
+      await new Promise(r => setTimeout(r, 200));
+      if (analysisRequestIdRef.current !== currentReq) return;
       setActiveStep(2);
 
       // Step 2: Whisper Transcription & Threat Intent
       const asrRes = measureStreamingAsrIntent(presetToRun.transcript);
-      await new Promise(r => setTimeout(r, 300));
+      await new Promise(r => setTimeout(r, 220));
+      if (analysisRequestIdRef.current !== currentReq) return;
       setActiveStep(3);
 
       // Step 3: DSP Features & AASIST / FastAPI ML Classification
@@ -809,7 +827,7 @@ export const AudioUploadAnalysisLab: React.FC<AudioUploadAnalysisLabProps> = ({ 
             }
           }
 
-          if (fastApiData) {
+          if (fastApiData && analysisRequestIdRef.current === currentReq) {
             setFastApiResult(fastApiData);
             liveSynthProbability = +(fastApiData.synthetic_probability * 100).toFixed(1);
             setDisplaySyntheticConfidence(liveSynthProbability);
@@ -818,23 +836,28 @@ export const AudioUploadAnalysisLab: React.FC<AudioUploadAnalysisLabProps> = ({ 
           console.warn("FastAPI ML integration note: using fallback acoustic pipeline", e);
         }
       } else {
-        // Fall back to existing deterministic benchmark sample logic for pre-loaded demo files
-        setFastApiResult(null);
+        if (analysisRequestIdRef.current === currentReq) {
+          setFastApiResult(null);
+        }
       }
 
+      if (analysisRequestIdRef.current !== currentReq) return;
       const dspRes = measureFeatureExtraction(vadRes.cleanFrame);
       const cloneRes = measureCloneClassification(dspRes.phaseCoherence, dspRes.lfccEnergy);
       measureStressAnalysis(vadRes.cleanFrame);
-      await new Promise(r => setTimeout(r, 350));
+      await new Promise(r => setTimeout(r, 250));
+      if (analysisRequestIdRef.current !== currentReq) return;
       setActiveStep(4);
 
       // Step 4: ECAPA-TDNN Speaker Verification
       const spkRes = measureSpeakerDnaVerification();
-      await new Promise(r => setTimeout(r, 250));
+      await new Promise(r => setTimeout(r, 200));
+      if (analysisRequestIdRef.current !== currentReq) return;
       setActiveStep(5);
 
       // Step 5: WebSocket Streaming
-      await new Promise(r => setTimeout(r, 250));
+      await new Promise(r => setTimeout(r, 200));
+      if (analysisRequestIdRef.current !== currentReq) return;
       setActiveStep(6);
 
       // Step 6: Live Risk Scoring (VTS Matrix Fusion)
@@ -845,8 +868,10 @@ export const AudioUploadAnalysisLab: React.FC<AudioUploadAnalysisLabProps> = ({ 
         asrRes.matchedKeywords.length,
         { vcd: vcdWeight, sv: svWeight, emo: emoWeight, cra: craWeight, meta: metaWeight }
       );
+      if (analysisRequestIdRef.current !== currentReq) return;
       setDisplayVts(vtsRes.finalVts);
-      await new Promise(r => setTimeout(r, 250));
+      await new Promise(r => setTimeout(r, 200));
+      if (analysisRequestIdRef.current !== currentReq) return;
       setActiveStep(7);
 
       // Step 7: Live Alerts & API call & UI Alert Dispatch
@@ -861,6 +886,7 @@ export const AudioUploadAnalysisLab: React.FC<AudioUploadAnalysisLabProps> = ({ 
         })
       }).catch(() => {});
 
+      if (analysisRequestIdRef.current !== currentReq) return;
       const benchmark = getBenchmarkResults(presetToRun.name, presetToRun);
       setIsAlertTriggered(vtsRes.finalVts < 50 || benchmark.step7.alertTriggered);
 
@@ -880,26 +906,34 @@ export const AudioUploadAnalysisLab: React.FC<AudioUploadAnalysisLabProps> = ({ 
           matchedKeywords: presetToRun.threatKeywords,
           threatType: presetToRun.category,
         }, currentEmailConfig).then((res) => {
-          setLastEmailResult(res);
-          setIsSendingEmailAlert(false);
+          if (analysisRequestIdRef.current === currentReq) {
+            setLastEmailResult(res);
+            setIsSendingEmailAlert(false);
+          }
         }).catch((err) => {
           console.error("Automated email alert error:", err);
-          setIsSendingEmailAlert(false);
+          if (analysisRequestIdRef.current === currentReq) {
+            setIsSendingEmailAlert(false);
+          }
         });
       } else {
-        setLastEmailResult({
-          success: true,
-          message: `VTS (${vtsRes.finalVts}/100) is above alert threshold (${currentEmailConfig.vtsThreshold}/100). Email alert suppressed for authentic audio stream.`,
-          mode: 'simulated',
-          timestamp: new Date().toISOString(),
-          vtsScore: vtsRes.finalVts,
-          toEmail: currentEmailConfig.toEmail,
-        });
+        if (analysisRequestIdRef.current === currentReq) {
+          setLastEmailResult({
+            success: true,
+            message: `VTS (${vtsRes.finalVts}/100) is above alert threshold (${currentEmailConfig.vtsThreshold}/100). Email alert suppressed for authentic audio stream.`,
+            mode: 'simulated',
+            timestamp: new Date().toISOString(),
+            vtsScore: vtsRes.finalVts,
+            toEmail: currentEmailConfig.toEmail,
+          });
+        }
       }
     } catch (err) {
       console.error(err);
     } finally {
-      setIsAnalyzing(false);
+      if (analysisRequestIdRef.current === currentReq) {
+        setIsAnalyzing(false);
+      }
     }
   };
 
@@ -1285,7 +1319,7 @@ export const AudioUploadAnalysisLab: React.FC<AudioUploadAnalysisLabProps> = ({ 
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {PRESET_AUDIOS.map((p) => {
-                const isSelected = !isIdle && selectedPreset.id === p.id;
+                const isSelected = !isIdle && selectedPreset.id === p.id && !uploadedFile;
                 return (
                   <button
                     key={p.id}
@@ -1322,6 +1356,18 @@ export const AudioUploadAnalysisLab: React.FC<AudioUploadAnalysisLabProps> = ({ 
                 );
               })}
             </div>
+
+            {uploadedFile && (
+              <div className="mt-3 p-3 rounded-xl bg-cyan-950/40 border border-cyan-500/40 text-cyan-200 text-xs font-mono flex items-center justify-between shadow-sm">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
+                  <span><strong>Active Custom Audio Ingestion:</strong> {uploadedFile.name} ({(uploadedFile.size / 1024).toFixed(1)} KB)</span>
+                </div>
+                <span className="px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 text-[10px] font-bold tracking-wider">
+                  ACOUSTIC PIPELINE ACTIVE
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Interactive Player & Spectrogram Waveform */}

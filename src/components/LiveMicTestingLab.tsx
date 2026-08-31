@@ -39,6 +39,7 @@ export const LiveMicTestingLab: React.FC = () => {
   const [isCountingUp, setIsCountingUp] = useState(false);
   const [countUpFinished, setCountUpFinished] = useState(false);
   const [micPermission, setMicPermission] = useState<boolean | null>(null);
+  const [isAudioSupported, setIsAudioSupported] = useState<boolean>(true);
   const [codec, setCodec] = useState<TelecomCodec>('Opus_16kHz');
   const [simulateSyntheticOverlay, setSimulateSyntheticOverlay] = useState(false);
   
@@ -76,6 +77,15 @@ export const LiveMicTestingLab: React.FC = () => {
   const countUpAnimRef = useRef<number | null>(null);
   const peakHistoryRef = useRef<number[]>([]);
   const pcmBufferRef = useRef<number[]>([]);
+
+  // Check Web Audio API & MediaDevices support
+  useEffect(() => {
+    const hasAudioCtx = typeof window !== 'undefined' && (!!window.AudioContext || !!(window as any).webkitAudioContext);
+    const hasMedia = typeof navigator !== 'undefined' && !!navigator.mediaDevices && !!navigator.mediaDevices.getUserMedia;
+    if (!hasAudioCtx || !hasMedia) {
+      setIsAudioSupported(false);
+    }
+  }, []);
 
   // Load enrolled profiles from browser storage
   useEffect(() => {
@@ -285,7 +295,14 @@ export const LiveMicTestingLab: React.FC = () => {
   }, [isRecording, selectedTargetProfileId, simulateSyntheticOverlay, enrolledProfiles]);
 
   useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.hidden && streamRef.current) {
+        stopMic();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       stopMic();
     };
   }, []);
@@ -538,9 +555,24 @@ export const LiveMicTestingLab: React.FC = () => {
         </div>
       </div>
 
+      {!isAudioSupported && (
+        <div className="p-4 bg-amber-950/40 border border-amber-800 rounded-xl text-amber-200 text-xs font-mono flex items-center justify-between">
+          <span><strong>Web Audio Unsupported:</strong> Your browser environment does not expose standard Web Audio API / MediaDevices. Acoustic analyzer operating in simulation fallback mode.</span>
+        </div>
+      )}
+
       {micPermission === false && (
-        <div className="p-4 bg-red-950/40 border border-red-800 rounded-xl text-red-200 text-xs font-mono">
-          <strong>Microphone Permission Required:</strong> Please allow browser microphone access to test live voice anti-spoofing.
+        <div className="p-4 bg-red-950/40 border border-red-800 rounded-xl text-red-200 text-xs font-mono flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-lg">
+          <div>
+            <strong>Microphone Access Denied:</strong> Permission was denied by browser settings. Please allow microphone permissions and click retry.
+          </div>
+          <button
+            onClick={startMic}
+            className="px-4 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white font-mono font-bold text-xs flex items-center gap-1.5 transition-all shadow cursor-pointer whitespace-nowrap"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>RETRY PERMISSION</span>
+          </button>
         </div>
       )}
 
@@ -574,6 +606,19 @@ export const LiveMicTestingLab: React.FC = () => {
                 <div className="absolute inset-0 bg-[#0B0F17]/90 rounded-lg backdrop-blur-xs flex items-center justify-center z-10 font-mono text-xs text-blue-400 gap-2">
                   <Activity className="w-4 h-4 animate-spin text-blue-400" />
                   <span>Initializing Web Audio DSP Engine &amp; AnalyserNode...</span>
+                </div>
+              )}
+              {micPermission === false && (
+                <div className="absolute inset-0 bg-[#0B0F17]/95 rounded-lg flex flex-col items-center justify-center z-10 font-mono text-xs text-red-400 gap-2 p-4 text-center">
+                  <MicOff className="w-6 h-6 text-red-400" />
+                  <span className="font-bold">Microphone access denied — click to retry</span>
+                  <button
+                    onClick={startMic}
+                    className="mt-1 px-4 py-1.5 rounded-lg bg-red-600/30 hover:bg-red-600/50 border border-red-500/50 text-red-200 font-bold transition-all cursor-pointer flex items-center gap-1.5"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Grant Permission &amp; Retry</span>
+                  </button>
                 </div>
               )}
               <canvas

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { FraudGraphNode, FraudGraphEdge } from '../types/index';
-import { Network, ShieldAlert, Cpu, AlertTriangle, Radio, Server, Phone, Landmark, MapPin, Activity } from 'lucide-react';
+import { Network, ShieldAlert, Cpu, AlertTriangle, Radio, Server, Phone, Landmark, MapPin, Activity, ShieldCheck, ArrowRight } from 'lucide-react';
 
 interface VisualNode extends FraudGraphNode {
   baseX: number;
@@ -11,17 +11,39 @@ interface VisualNode extends FraudGraphNode {
   radius: number;
 }
 
+const FALLBACK_NODES: FraudGraphNode[] = [
+  { id: 'caller-mewat-01', label: '+91 22 2282 3400 (Spoofed CBI)', type: 'PHONE_NUMBER', riskScore: 98, details: 'Linked to 142 reported Digital Arrest extortion calls originating from Mewat/Jamtara VoIP clusters' },
+  { id: 'sip-trunk-alpha', label: 'SIP Gateway 45.118.132.19', type: 'SIP_TRUNK', riskScore: 95, details: 'Rerouted unauthenticated VoIP traffic into domestic telco lines without P-Asserted-Identity' },
+  { id: 'voice-hash-xtts-01', label: 'XTTS-v2 Vocoder Hash #9981', type: 'VOICE_DNA_HASH', riskScore: 94, details: 'Identical 192-dim vocoder phase signature across 8 CEO RTGS and executive wire fraud attempts' },
+  { id: 'mule-acc-01', label: 'Mule Bank A/C: HDFC 5010049281', type: 'MULE_ACCOUNT', riskScore: 99, details: 'Recipient account in 3 cyber extortion cases (Deoghar cluster), rapid layer-2 exfiltration' },
+  { id: 'tower-deoghar', label: 'Cell Tower #DEO-881 (Jamtara)', type: 'CELL_TOWER', riskScore: 89, details: 'High volume of short-duration outgoing vishing calls with randomized IMEIs' },
+  { id: 'target-suresh', label: '+91 98201 54321 (Suresh Menon)', type: 'PHONE_NUMBER', riskScore: 12, details: 'Target Victim - Senior Citizen, Bangalore. Targeted with simulated CBI cyber arrest notice' },
+  { id: 'target-pooja', label: '+91 97170 33211 (Pooja Iyer)', type: 'PHONE_NUMBER', riskScore: 10, details: 'Target Victim - Corporate Treasury Head, Apex FinTech India. Targeted with CEO voice clone' },
+  { id: 'mule-upi-02', label: 'UPI: gov.clearance.escrow@icici', type: 'MULE_ACCOUNT', riskScore: 97, details: 'Impersonating Supreme Court / Judicial escrow account for immediate clearance' }
+];
+
+const FALLBACK_EDGES: FraudGraphEdge[] = [
+  { id: 'e1', source: 'caller-mewat-01', target: 'target-suresh', label: 'Simulated Digital Arrest Call', threatType: 'Extortion Attempt', timestamp: '10:14 AM' },
+  { id: 'e2', source: 'sip-trunk-alpha', target: 'caller-mewat-01', label: 'Injected Spoofed Caller ID', threatType: 'Protocol Spoofing', timestamp: '10:14 AM' },
+  { id: 'e3', source: 'caller-mewat-01', target: 'voice-hash-xtts-01', label: 'Generated via XTTS-v2 Engine', threatType: 'Deepfake Synthesis', timestamp: '10:14 AM' },
+  { id: 'e4', source: 'caller-mewat-01', target: 'mule-acc-01', label: 'Demanded Wire Transfer', threatType: 'Money Mule Exfiltration', timestamp: '10:18 AM' },
+  { id: 'e5', source: 'tower-deoghar', target: 'sip-trunk-alpha', label: 'Originating Signal Relay', threatType: 'Network Routing', timestamp: '10:10 AM' },
+  { id: 'e6', source: 'caller-mewat-01', target: 'mule-upi-02', label: 'Secondary Escrow Demand', threatType: 'UPI Extortion', timestamp: '10:20 AM' }
+];
+
 export const FraudGraphNetwork: React.FC = () => {
-  const [nodes, setNodes] = useState<FraudGraphNode[]>([]);
-  const [edges, setEdges] = useState<FraudGraphEdge[]>([]);
-  const [selectedNode, setSelectedNode] = useState<FraudGraphNode | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [nodes, setNodes] = useState<FraudGraphNode[]>(FALLBACK_NODES);
+  const [edges, setEdges] = useState<FraudGraphEdge[]>(FALLBACK_EDGES);
+  const [selectedNode, setSelectedNode] = useState<FraudGraphNode | null>(FALLBACK_NODES[0]);
+  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const animRef = useRef<number | null>(null);
   const visualNodesRef = useRef<VisualNode[]>([]);
   const draggingNodeRef = useRef<VisualNode | null>(null);
   const mousePosRef = useRef<{ x: number; y: number } | null>(null);
+  const hoveredNodeRef = useRef<VisualNode | null>(null);
 
   // Default seed layout for 8 syndicate entities
   const initialEntityPositions: Record<string, { x: number; y: number }> = {
@@ -36,7 +58,24 @@ export const FraudGraphNetwork: React.FC = () => {
   };
 
   useEffect(() => {
-    setIsLoading(true);
+    // Initialize visual nodes immediately from fallback
+    const initVNodes = (nodeList: FraudGraphNode[]) => {
+      return nodeList.map((n: FraudGraphNode, idx: number) => {
+        const seed = initialEntityPositions[n.id] || { x: 200 + (idx % 3) * 160, y: 120 + Math.floor(idx / 3) * 120 };
+        return {
+          ...n,
+          baseX: seed.x,
+          baseY: seed.y,
+          currentX: seed.x,
+          currentY: seed.y,
+          phaseOffset: idx * 0.9,
+          radius: n.riskScore > 90 ? 24 : n.riskScore > 70 ? 20 : 18,
+        };
+      });
+    };
+
+    visualNodesRef.current = initVNodes(FALLBACK_NODES);
+
     fetch('/api/fraud-graph')
       .then(res => {
         const ct = res.headers.get('content-type');
@@ -49,31 +88,16 @@ export const FraudGraphNetwork: React.FC = () => {
         if (data?.nodes && data?.edges) {
           setNodes(data.nodes);
           setEdges(data.edges);
-          setSelectedNode(data.nodes[0] || null);
-
-          // Initialize visual nodes with layout coords and phase offsets
-          const vNodes: VisualNode[] = data.nodes.map((n: FraudGraphNode, idx: number) => {
-            const seed = initialEntityPositions[n.id] || { x: 200 + (idx % 3) * 150, y: 120 + Math.floor(idx / 3) * 120 };
-            return {
-              ...n,
-              baseX: seed.x,
-              baseY: seed.y,
-              currentX: seed.x,
-              currentY: seed.y,
-              phaseOffset: idx * 0.9,
-              radius: n.riskScore > 90 ? 24 : n.riskScore > 70 ? 20 : 18,
-            };
-          });
-          visualNodesRef.current = vNodes;
+          setSelectedNode(data.nodes[0] || FALLBACK_NODES[0]);
+          visualNodesRef.current = initVNodes(data.nodes);
         }
       })
-      .catch(console.error)
-      .finally(() => {
-        setIsLoading(false);
+      .catch(() => {
+        // Safe fallback already set
       });
   }, []);
 
-  // Force-directed / harmonic animation loop
+  // Force-directed / harmonic animation loop with hover glow & interactive effects
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -125,6 +149,8 @@ export const FraudGraphNetwork: React.FC = () => {
         }
       });
 
+      const currentHoveredId = hoveredNodeRef.current?.id;
+
       // 1. Draw connecting edges
       edges.forEach((edge, edgeIdx) => {
         const source = vNodes.find(n => n.id === edge.source);
@@ -132,13 +158,22 @@ export const FraudGraphNetwork: React.FC = () => {
         if (!source || !target) return;
 
         const isHighThreatEdge = source.riskScore > 70 || target.riskScore > 70;
+        const isConnectedToSelected = selectedNode && (source.id === selectedNode.id || target.id === selectedNode.id);
+        const isConnectedToHovered = currentHoveredId && (source.id === currentHoveredId || target.id === currentHoveredId);
 
         // Line
         ctx.beginPath();
         ctx.moveTo(source.currentX, source.currentY);
         ctx.lineTo(target.currentX, target.currentY);
-        ctx.strokeStyle = isHighThreatEdge ? 'rgba(239, 68, 68, 0.35)' : 'rgba(56, 189, 248, 0.25)';
-        ctx.lineWidth = isHighThreatEdge ? 1.5 : 1.2;
+        
+        if (isConnectedToHovered || isConnectedToSelected) {
+          ctx.strokeStyle = isHighThreatEdge ? 'rgba(239, 68, 68, 0.85)' : 'rgba(56, 189, 248, 0.85)';
+          ctx.lineWidth = 2.4;
+        } else {
+          ctx.strokeStyle = isHighThreatEdge ? 'rgba(239, 68, 68, 0.35)' : 'rgba(56, 189, 248, 0.25)';
+          ctx.lineWidth = isHighThreatEdge ? 1.5 : 1.2;
+        }
+
         ctx.setLineDash([5, 4]);
         ctx.stroke();
         ctx.setLineDash([]);
@@ -149,10 +184,10 @@ export const FraudGraphNetwork: React.FC = () => {
         const packetY = source.currentY + (target.currentY - source.currentY) * packetProgress;
 
         ctx.beginPath();
-        ctx.arc(packetX, packetY, 3, 0, Math.PI * 2);
+        ctx.arc(packetX, packetY, isConnectedToHovered ? 4 : 3, 0, Math.PI * 2);
         ctx.fillStyle = isHighThreatEdge ? '#ef4444' : '#38bdf8';
         ctx.shadowColor = isHighThreatEdge ? '#ef4444' : '#38bdf8';
-        ctx.shadowBlur = 6;
+        ctx.shadowBlur = isConnectedToHovered ? 12 : 6;
         ctx.fill();
         ctx.shadowBlur = 0;
       });
@@ -160,15 +195,18 @@ export const FraudGraphNetwork: React.FC = () => {
       // 2. Draw circular nodes
       vNodes.forEach(node => {
         const isSelected = selectedNode?.id === node.id;
+        const isHovered = currentHoveredId === node.id;
         const isPrimaryThreat = node.riskScore >= 95; // Flagged Mewat threat actor
         const isThreat = node.riskScore > 70;
+
+        const effectiveRadius = isHovered ? node.radius + 3 : node.radius;
 
         // Flagged High-Confidence Threat Node Pulsing Red Rings
         if (isPrimaryThreat) {
           const pulse1 = (t * 22) % 36;
           const alpha1 = Math.max(0, 1 - pulse1 / 36);
           ctx.beginPath();
-          ctx.arc(node.currentX, node.currentY, node.radius + pulse1, 0, Math.PI * 2);
+          ctx.arc(node.currentX, node.currentY, effectiveRadius + pulse1, 0, Math.PI * 2);
           ctx.strokeStyle = `rgba(239, 68, 68, ${alpha1 * 0.7})`;
           ctx.lineWidth = 2;
           ctx.stroke();
@@ -176,8 +214,17 @@ export const FraudGraphNetwork: React.FC = () => {
           const pulse2 = ((t * 22) + 18) % 36;
           const alpha2 = Math.max(0, 1 - pulse2 / 36);
           ctx.beginPath();
-          ctx.arc(node.currentX, node.currentY, node.radius + pulse2, 0, Math.PI * 2);
+          ctx.arc(node.currentX, node.currentY, effectiveRadius + pulse2, 0, Math.PI * 2);
           ctx.strokeStyle = `rgba(239, 68, 68, ${alpha2 * 0.5})`;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+
+        // Hover glowing outer halo
+        if (isHovered && !isSelected) {
+          ctx.beginPath();
+          ctx.arc(node.currentX, node.currentY, effectiveRadius + 8, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.6)';
           ctx.lineWidth = 1.5;
           ctx.stroke();
         }
@@ -185,30 +232,30 @@ export const FraudGraphNetwork: React.FC = () => {
         // Selection ring
         if (isSelected) {
           ctx.beginPath();
-          ctx.arc(node.currentX, node.currentY, node.radius + 6, 0, Math.PI * 2);
+          ctx.arc(node.currentX, node.currentY, effectiveRadius + 6, 0, Math.PI * 2);
           ctx.strokeStyle = '#60a5fa';
-          ctx.lineWidth = 2;
-          ctx.setLineDash([3, 3]);
+          ctx.lineWidth = 2.5;
+          ctx.setLineDash([4, 4]);
           ctx.stroke();
           ctx.setLineDash([]);
         }
 
         // Base Node Circle
         ctx.beginPath();
-        ctx.arc(node.currentX, node.currentY, node.radius, 0, Math.PI * 2);
+        ctx.arc(node.currentX, node.currentY, effectiveRadius, 0, Math.PI * 2);
         ctx.fillStyle = isPrimaryThreat ? '#3b0a0a' : isThreat ? '#1f1315' : '#0c1a2e';
         ctx.fill();
 
-        ctx.strokeStyle = isPrimaryThreat ? '#ef4444' : isThreat ? '#f43f5e' : '#38bdf8';
-        ctx.lineWidth = isSelected ? 3 : isPrimaryThreat ? 2.5 : 2;
-        ctx.shadowColor = isPrimaryThreat ? 'rgba(239, 68, 68, 0.8)' : isThreat ? 'rgba(244, 63, 94, 0.5)' : 'rgba(56, 189, 248, 0.5)';
-        ctx.shadowBlur = isPrimaryThreat ? 12 : 6;
+        ctx.strokeStyle = isHovered ? '#ffffff' : isPrimaryThreat ? '#ef4444' : isThreat ? '#f43f5e' : '#38bdf8';
+        ctx.lineWidth = isSelected ? 3 : isHovered ? 3 : isPrimaryThreat ? 2.5 : 2;
+        ctx.shadowColor = isHovered ? '#60a5fa' : isPrimaryThreat ? 'rgba(239, 68, 68, 0.8)' : isThreat ? 'rgba(244, 63, 94, 0.5)' : 'rgba(56, 189, 248, 0.5)';
+        ctx.shadowBlur = isHovered ? 18 : isPrimaryThreat ? 12 : 6;
         ctx.stroke();
         ctx.shadowBlur = 0;
 
         // Center Risk Score Text
         ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 11px monospace';
+        ctx.font = isHovered ? 'bold 12px monospace' : 'bold 11px monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(`${node.riskScore}`, node.currentX, node.currentY);
@@ -218,21 +265,21 @@ export const FraudGraphNetwork: React.FC = () => {
         ctx.font = '10px sans-serif';
         const textWidth = ctx.measureText(labelText).width;
         
-        ctx.fillStyle = 'rgba(11, 15, 23, 0.85)';
-        ctx.fillRect(node.currentX - textWidth / 2 - 4, node.currentY + node.radius + 4, textWidth + 8, 14);
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+        ctx.fillStyle = isHovered ? 'rgba(15, 23, 42, 0.95)' : 'rgba(11, 15, 23, 0.85)';
+        ctx.fillRect(node.currentX - textWidth / 2 - 4, node.currentY + effectiveRadius + 4, textWidth + 8, 14);
+        ctx.strokeStyle = isHovered ? 'rgba(96, 165, 250, 0.6)' : 'rgba(255, 255, 255, 0.1)';
         ctx.lineWidth = 0.8;
-        ctx.strokeRect(node.currentX - textWidth / 2 - 4, node.currentY + node.radius + 4, textWidth + 8, 14);
+        ctx.strokeRect(node.currentX - textWidth / 2 - 4, node.currentY + effectiveRadius + 4, textWidth + 8, 14);
 
-        ctx.fillStyle = isThreat ? '#fca5a5' : '#93c5fd';
+        ctx.fillStyle = isHovered ? '#ffffff' : isThreat ? '#fca5a5' : '#93c5fd';
         ctx.textBaseline = 'top';
-        ctx.fillText(labelText, node.currentX, node.currentY + node.radius + 5);
+        ctx.fillText(labelText, node.currentX, node.currentY + effectiveRadius + 5);
 
         // Primary threat banner badge
         if (isPrimaryThreat) {
           ctx.fillStyle = '#ef4444';
           ctx.font = 'bold 8px monospace';
-          ctx.fillText('▲ PRIMARY THREAT', node.currentX, node.currentY - node.radius - 8);
+          ctx.fillText('▲ PRIMARY THREAT', node.currentX, node.currentY - effectiveRadius - 8);
         }
       });
 
@@ -246,7 +293,7 @@ export const FraudGraphNetwork: React.FC = () => {
     };
   }, [edges, selectedNode]);
 
-  // Handle canvas mouse interaction (click to select, drag to reposition)
+  // Handle canvas mouse interaction (click to select, drag to reposition, hover feedback)
   const handleCanvasMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -256,7 +303,7 @@ export const FraudGraphNetwork: React.FC = () => {
 
     const clicked = visualNodesRef.current.find(node => {
       const dist = Math.hypot(node.currentX - x, node.currentY - y);
-      return dist <= node.radius + 8;
+      return dist <= node.radius + 10;
     });
 
     if (clicked) {
@@ -273,6 +320,22 @@ export const FraudGraphNetwork: React.FC = () => {
     const x = ((e.clientX - rect.left) / rect.width) * canvas.width;
     const y = ((e.clientY - rect.top) / rect.height) * canvas.height;
 
+    // Detect hovered node
+    const hovered = visualNodesRef.current.find(node => {
+      const dist = Math.hypot(node.currentX - x, node.currentY - y);
+      return dist <= node.radius + 10;
+    });
+
+    if (hovered) {
+      canvas.style.cursor = 'pointer';
+      hoveredNodeRef.current = hovered;
+      setHoveredNodeId(hovered.id);
+    } else {
+      canvas.style.cursor = draggingNodeRef.current ? 'grabbing' : 'default';
+      hoveredNodeRef.current = null;
+      setHoveredNodeId(null);
+    }
+
     if (draggingNodeRef.current) {
       mousePosRef.current = { x, y };
     }
@@ -285,6 +348,12 @@ export const FraudGraphNetwork: React.FC = () => {
     }
     draggingNodeRef.current = null;
     mousePosRef.current = null;
+  };
+
+  const handleCanvasMouseLeave = () => {
+    hoveredNodeRef.current = null;
+    setHoveredNodeId(null);
+    draggingNodeRef.current = null;
   };
 
   const getNodeIcon = (type: string) => {
@@ -340,11 +409,6 @@ export const FraudGraphNetwork: React.FC = () => {
               <div className="absolute inset-0 bg-[#050B14]/95 backdrop-blur-xs flex flex-col items-center justify-center z-10 font-mono text-xs text-blue-400 gap-3">
                 <Activity className="w-6 h-6 animate-spin text-blue-400" />
                 <span>Initializing Syndicate Cluster Map &amp; Neural Graph Topology...</span>
-                <div className="flex gap-2 mt-2">
-                  <div className="w-3 h-3 rounded-full bg-red-500/60 animate-ping"></div>
-                  <div className="w-3 h-3 rounded-full bg-blue-500/60 animate-ping delay-75"></div>
-                  <div className="w-3 h-3 rounded-full bg-amber-500/60 animate-ping delay-150"></div>
-                </div>
               </div>
             )}
 
@@ -355,12 +419,20 @@ export const FraudGraphNetwork: React.FC = () => {
               onMouseDown={handleCanvasMouseDown}
               onMouseMove={handleCanvasMouseMove}
               onMouseUp={handleCanvasMouseUp}
-              className="w-full h-full block cursor-pointer select-none"
+              onMouseLeave={handleCanvasMouseLeave}
+              className="w-full h-full block select-none"
             />
+
+            {hoveredNodeId && (
+              <div className="absolute bottom-3 left-3 bg-[#0B0F17]/90 border border-blue-500/40 px-3 py-1.5 rounded-lg text-xs font-mono text-blue-200 pointer-events-none flex items-center gap-1.5 shadow-lg backdrop-blur-xs">
+                <span>Click node to isolate entity intelligence &amp; links</span>
+                <ArrowRight className="w-3 h-3 text-blue-400" />
+              </div>
+            )}
           </div>
 
           <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-slate-400">
-            <span>* Drag or click any node to isolate entity intelligence</span>
+            <span>* Hover or click any node to isolate entity intelligence and forensic evidence</span>
             <div className="flex items-center space-x-3">
               <span className="flex items-center gap-1.5 text-red-400"><span className="w-2 h-2 rounded-full bg-red-500 animate-ping"></span> Flagged Origin (Pulsing)</span>
               <span className="flex items-center gap-1.5 text-rose-400"><span className="w-2 h-2 rounded-full bg-rose-400"></span> Threat Node</span>
