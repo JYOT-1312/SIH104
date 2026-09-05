@@ -99,7 +99,7 @@ export const EmailAlertSettingsModal: React.FC<EmailAlertSettingsModalProps> = (
                 </span>
               </h3>
               <p className="text-xs text-slate-400">
-                Dispatches instantaneous incident alerts when VTS drops below your threshold.
+                Dispatches instantaneous incident alerts when VTS rises above your threshold.
               </p>
             </div>
           </div>
@@ -161,21 +161,21 @@ export const EmailAlertSettingsModal: React.FC<EmailAlertSettingsModalProps> = (
               <div className="flex items-center justify-between text-xs font-mono mb-1.5">
                 <span className="text-slate-300">VTS Alert Trigger Threshold:</span>
                 <span className="font-bold text-rose-400 bg-rose-950/40 px-2 py-0.5 rounded border border-rose-800/40">
-                  &lt; {settings.vtsThreshold} / 100 VTS
+                  &gt; {settings.vtsThreshold} / 100 VTS
                 </span>
               </div>
               <input
                 type="range"
-                min="10"
-                max="75"
+                min="40"
+                max="95"
                 step="5"
                 value={settings.vtsThreshold}
                 onChange={(e) => setSettings({ ...settings, vtsThreshold: Number(e.target.value) })}
                 className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-rose-500"
               />
               <div className="flex justify-between text-[10px] font-mono text-slate-500 mt-1">
-                <span>Aggressive (&lt; 10)</span>
-                <span className="text-blue-400 font-bold">Standard SIH Benchmark (&lt; 30)</span>
+                <span>Aggressive (&gt; 90)</span>
+                <span className="text-blue-400 font-bold">Standard SIH Benchmark (&gt; 70)</span>
                 <span>Sensitive (&lt; 75)</span>
               </div>
             </div>
@@ -195,7 +195,7 @@ export const EmailAlertSettingsModal: React.FC<EmailAlertSettingsModalProps> = (
               className="w-full bg-[#0B0F17] border border-white/[0.1] rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 font-mono"
             />
             <p className="text-[11px] text-slate-500 mt-1">
-              Incidents with VTS &lt; {settings.vtsThreshold} will dispatch real-time verdicts &amp; metadata to this inbox.
+              Incidents with VTS &gt; {settings.vtsThreshold} will dispatch real-time verdicts &amp; metadata to this inbox.
             </p>
           </div>
 

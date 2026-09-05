@@ -1,3 +1,4 @@
+import os
 import torch
 import torch.nn as nn
 
@@ -100,12 +101,21 @@ class EnsembleModelService:
         self.rawnet.eval()
         self.aasist.eval()
         
-        # In a real production deployment, you would load the .pth weights here:
-        # try:
-        #     self.rawnet.load_state_dict(torch.load("models/rawnet2_weights.pth", map_location=self.device))
-        #     self.aasist.load_state_dict(torch.load("models/aasist_weights.pth", map_location=self.device))
-        # except FileNotFoundError:
-        #     print("Warning: Weights not found. Using untrained initialization.")
+        # Load weights safely
+        def load_weights(model, path, name):
+            if os.path.exists(path):
+                try:
+                    state_dict = torch.load(path, map_location=self.device)
+                    # Use strict=False to ensure it loads despite minor topology mismatches
+                    model.load_state_dict(state_dict, strict=False)
+                    print(f"[{name}] Successfully loaded weights from {path}")
+                except Exception as e:
+                    print(f"[{name}] Failed to load weights from {path}: {e}")
+            else:
+                print(f"[{name}] Warning: {path} not found. Using randomly initialized weights.")
+                
+        load_weights(self.rawnet, "models/rawnet2_weights.pth", "RawNet2")
+        load_weights(self.aasist, "models/aasist_weights.pth", "AASIST")
 
     @torch.no_grad()
     def predict(self, features: dict) -> float:
@@ -123,7 +133,7 @@ class EnsembleModelService:
         # 2. AASIST Score (using Log-Mel)
         aasist_score = self.aasist(log_mel).item()
         
-        # 3. Ensemble Scoring (Average)
-        ensemble_score = (rawnet_score + aasist_score) / 2.0
+        # 3. Ensemble Scoring (Weighted Average: 40% RawNet2, 60% AASIST)
+        ensemble_score = (rawnet_score * 0.4) + (aasist_score * 0.6)
         
         return ensemble_score

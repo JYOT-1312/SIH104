@@ -1,3 +1,4 @@
+import os
 import torch
 import torch.nn as nn
 from faster_whisper import WhisperModel
@@ -46,11 +47,22 @@ class RealTimeMLPipeline:
         print("Loading Whisper ASR...")
         # Use INT8 for real-time CPU speed if CUDA isn't available
         compute_type = "float16" if self.device == "cuda" else "int8"
-        self.asr_model = WhisperModel("tiny.en", device=self.device, compute_type=compute_type)
+        self.asr_model = WhisperModel("base", device=self.device, compute_type=compute_type)
         
         print("Loading AASIST (VCD)...")
         self.vcd_model = AASISTLight().to(self.device)
         self.vcd_model.eval()
+        
+        aasist_path = "models/aasist_weights.pth"
+        if os.path.exists(aasist_path):
+            try:
+                state_dict = torch.load(aasist_path, map_location=self.device)
+                self.vcd_model.load_state_dict(state_dict, strict=False)
+                print(f"[AASIST] Successfully loaded weights from {aasist_path}")
+            except Exception as e:
+                print(f"[AASIST] Failed to load weights from {aasist_path}: {e}")
+        else:
+            print(f"[AASIST] Warning: {aasist_path} not found. Using randomly initialized weights.")
         
         print("Loading ECAPA-TDNN (SV)...")
         self.sv_model = EncoderClassifier.from_hparams(
@@ -71,8 +83,16 @@ class RealTimeMLPipeline:
         """
         # 1. Automatic Speech Recognition (ASR)
         # We pass the float32 array directly to Whisper
-        segments, info = self.asr_model.transcribe(waveform, beam_size=1, language="en", vad_filter=True)
+        segments, info = self.asr_model.transcribe(waveform, beam_size=1, vad_filter=True)
         transcript = " ".join([segment.text for segment in segments]).strip()
+        
+        # Language mapping
+        lang_map = {
+            "hi": "Hindi", "gu": "Gujarati", "mr": "Marathi", "bn": "Bengali", 
+            "ta": "Tamil", "te": "Telugu", "kn": "Kannada", "ml": "Malayalam",
+            "pa": "Punjabi", "ur": "Urdu", "en": "English"
+        }
+        detected_lang = lang_map.get(info.language, info.language.capitalize())
         
         # 2. Voice Clone Detection (AASIST)
         log_mel = self.extract_log_mel(waveform)
@@ -92,7 +112,9 @@ class RealTimeMLPipeline:
             sv_score = 1.0 - max(0.0, min(1.0, (cos_sim + 1) / 2))
             
         return {
+            "language": detected_lang,
             "transcript": transcript,
+            "confidence": round(info.language_probability, 4),
             "vcd_score": vcd_score,      # Synthetic probability
             "sv_distance": sv_score      # Biometric mismatch distance
         }

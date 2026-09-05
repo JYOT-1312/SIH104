@@ -198,7 +198,7 @@ export const ToastNotification: React.FC = () => {
                   </h4>
                   {t.vts !== undefined && (
                     <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded font-bold ${
-                      t.vts < 30 ? 'bg-rose-950 text-rose-300 border border-rose-800' : 'bg-emerald-950 text-emerald-300 border border-emerald-800'
+                      t.vts > 70 ? 'bg-rose-950 text-rose-300 border border-rose-800' : 'bg-emerald-950 text-emerald-300 border border-emerald-800'
                     }`}>
                       VTS: {t.vts}/100
                     </span>

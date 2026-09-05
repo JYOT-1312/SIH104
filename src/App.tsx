@@ -4,6 +4,11 @@
  */
 
 import React, { useState, useEffect } from 'react';
+import { Routes, Route } from 'react-router-dom';
+import { ProtectedRoute } from './components/ProtectedRoute';
+import { Login } from './pages/Login';
+import { SignUp } from './pages/SignUp';
+import { ForgotPassword } from './pages/ForgotPassword';
 import { Header } from './components/Header';
 import { PanIndiaMultilingualLab } from './components/PanIndiaMultilingualLab';
 import { AudioUploadAnalysisLab } from './components/AudioUploadAnalysisLab';
@@ -18,7 +23,7 @@ import { EmailAlertSettingsModal } from './components/EmailAlertSettingsModal';
 import { ToastNotification } from './components/ToastNotification';
 import { AttackScenarioId } from './types/index';
 
-export default function App() {
+const Dashboard: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'multilingual_lab' | 'rural_edge' | 'upload_analysis' | 'interceptor' | 'mic_lab' | 'voice_dna' | 'fraud_graph' | 'forensics' | 'blueprint'>('multilingual_lab');
   const [currentLanguage, setCurrentLanguage] = useState<string>('en');
   const [forensicScenarioId, setForensicScenarioId] = useState<AttackScenarioId>('digital_arrest_cbi');
@@ -141,6 +146,19 @@ export default function App() {
         </div>
       </footer>
     </div>
+  );
+};
+
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/login" element={<Login />} />
+      <Route path="/signup" element={<SignUp />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route element={<ProtectedRoute />}>
+        <Route path="/" element={<Dashboard />} />
+      </Route>
+    </Routes>
   );
 }
 

@@ -4,6 +4,9 @@ from pydantic import BaseModel
 
 from audio_utils import preprocess_audio, extract_features
 from models import EnsembleModelService
+from telecom_integration import router as telecom_router
+from banking_integration import router as banking_router
+from cybercrime_integration import router as cybercrime_router
 
 app = FastAPI(
     title="VoiceShield AI - Voice Clone Detection Engine",
@@ -11,15 +14,23 @@ app = FastAPI(
     version="1.0.0"
 )
 
+# Register Telecom Integration Router
+app.include_router(telecom_router)
+
+# Register Banking Security Router
+app.include_router(banking_router)
+
+# Register Cybercrime Reporting Router
+app.include_router(cybercrime_router)
+
 # Initialize the Ensemble Model Service
 # Models are loaded into memory once at startup
 model_service = EnsembleModelService()
 
 class AnalysisResponse(BaseModel):
     human_probability: float
-    ai_probability: float
+    spoof_probability: float
     classification: str
-    confidence: float
 
 @app.post("/api/analyze/audio", response_model=AnalysisResponse)
 async def analyze_audio(file: UploadFile = File(...)):
@@ -48,19 +59,16 @@ async def analyze_audio(file: UploadFile = File(...)):
         
         # Classification thresholds
         if ai_prob > 0.65:
-            classification = "Definitive Voice Clone"
+            classification = "Spoofed Voice"
         elif ai_prob > 0.45:
-            classification = "Possible Voice Clone"
+            classification = "Possible Spoofed Voice"
         else:
             classification = "Authentic Human Voice"
             
-        confidence = max(human_prob, ai_prob)
-
         return AnalysisResponse(
             human_probability=round(human_prob, 4),
-            ai_probability=round(ai_prob, 4),
-            classification=classification,
-            confidence=round(confidence, 4)
+            spoof_probability=round(ai_prob, 4),
+            classification=classification
         )
         
     except Exception as e:

@@ -16,7 +16,7 @@ export const DEFAULT_EMAIL_SETTINGS: EmailAlertSettings = {
   templateId: '',
   publicKey: '',
   toEmail: 'jppatel13122007@gmail.com',
-  vtsThreshold: 30,
+  vtsThreshold: 70,
   enabled: true,
 };
 
@@ -102,7 +102,7 @@ export const dispatchEmailAlert = async (
     vts_score: `${payload.vtsScore}/100`,
     score: payload.vtsScore,
     verdict: payload.verdict,
-    threat_level: payload.vtsScore < 30 ? 'CRITICAL / DEEPFAKE DETECTED' : 'ELEVATED RISK',
+    threat_level: payload.vtsScore > 70 ? 'CRITICAL / DEEPFAKE DETECTED' : 'ELEVATED RISK',
     timestamp: new Date(timestamp).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST',
     caller_info: payload.callerInfo || 'Unknown SIP Ingress Trunk',
     synthetic_confidence: payload.syntheticConfidence ? `${payload.syntheticConfidence}%` : 'High (>90%)',
@@ -180,7 +180,7 @@ export const dispatchEmailAlert = async (
     window.dispatchEvent(new CustomEvent('voiceshield:toast_alert', {
       detail: {
         type: 'info',
-        title: 'Alert Triggered (VTS < ' + settings.vtsThreshold + ')',
+        title: 'Alert Triggered (VTS > ' + settings.vtsThreshold + ')',
         message: `Dispatched incident alert for "${payload.sampleName}" (VTS: ${payload.vtsScore}/100) to ${destinationEmail}.`,
         vts: payload.vtsScore,
         sample: payload.sampleName,

@@ -890,9 +890,9 @@ export const AudioUploadAnalysisLab: React.FC<AudioUploadAnalysisLabProps> = ({ 
       const benchmark = getBenchmarkResults(presetToRun.name, presetToRun);
       setIsAlertTriggered(vtsRes.finalVts < 50 || benchmark.step7.alertTriggered);
 
-      // Automated EmailJS Alert Dispatch on VTS drop below threshold (default < 30)
+      // Automated EmailJS Alert Dispatch on VTS rise above threshold (default < 30)
       const currentEmailConfig = getEmailAlertSettings();
-      if (currentEmailConfig.enabled && vtsRes.finalVts < currentEmailConfig.vtsThreshold) {
+      if (currentEmailConfig.enabled && vtsRes.finalVts > currentEmailConfig.vtsThreshold) {
         setIsSendingEmailAlert(true);
         dispatchEmailAlert({
           sampleName: presetToRun.name,
@@ -920,7 +920,7 @@ export const AudioUploadAnalysisLab: React.FC<AudioUploadAnalysisLabProps> = ({ 
         if (analysisRequestIdRef.current === currentReq) {
           setLastEmailResult({
             success: true,
-            message: `VTS (${vtsRes.finalVts}/100) is above alert threshold (${currentEmailConfig.vtsThreshold}/100). Email alert suppressed for authentic audio stream.`,
+            message: `VTS (${vtsRes.finalVts}/100) is below alert threshold (${currentEmailConfig.vtsThreshold}/100). Email alert suppressed for authentic audio stream.`,
             mode: 'simulated',
             timestamp: new Date().toISOString(),
             vtsScore: vtsRes.finalVts,
@@ -2134,7 +2134,7 @@ export const AudioUploadAnalysisLab: React.FC<AudioUploadAnalysisLabProps> = ({ 
               <div className="w-2 h-2 rounded-full bg-blue-400 animate-pulse"></div>
               <span className="text-slate-400">EmailJS Auto-Trigger:</span>
               <span className="text-rose-400 font-bold bg-rose-950/40 px-2 py-0.5 rounded border border-rose-900/40">
-                Threshold: &lt; {emailSettings.vtsThreshold}/100 VTS
+                Threshold: &gt; {emailSettings.vtsThreshold}/100 VTS
               </span>
               <span className="text-slate-500">|</span>
               <span className="text-slate-300">Recipient: <strong className="text-blue-300">{emailSettings.toEmail || 'Not Configured'}</strong></span>
@@ -2149,7 +2149,7 @@ export const AudioUploadAnalysisLab: React.FC<AudioUploadAnalysisLabProps> = ({ 
                 </span>
               ) : (
                 <span className="text-emerald-400 font-bold bg-emerald-500/10 px-2.5 py-1 rounded-md border border-emerald-500/20 flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3 h-3 text-emerald-400" /> Authentic Stream (VTS ≥ {emailSettings.vtsThreshold}): Alert Suppressed
+                  <CheckCircle2 className="w-3 h-3 text-emerald-400" /> Authentic Stream (VTS &lt;= {emailSettings.vtsThreshold}): Alert Suppressed
                 </span>
               )}
             </div>

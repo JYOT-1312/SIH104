@@ -43,7 +43,9 @@ async def processing_loop(websocket: WebSocket, session_id: str, target_embeddin
             payload = {
                 "event": "live_analysis",
                 "session_id": session_id,
+                "language": ml_results["language"],
                 "transcript": ml_results["transcript"],
+                "confidence": ml_results["confidence"],
                 "risk_assessment": risk_assessment
             }
             await websocket.send_json(payload)

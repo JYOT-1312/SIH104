@@ -438,3 +438,106 @@ CREATE TRIGGER trg_users_updated_at BEFORE UPDATE ON users FOR EACH ROW EXECUTE 
 CREATE TRIGGER trg_voiceprints_updated_at BEFORE UPDATE ON voiceprints FOR EACH ROW EXECUTE FUNCTION update_timestamp_column();
 CREATE TRIGGER trg_alerts_updated_at BEFORE UPDATE ON alerts FOR EACH ROW EXECUTE FUNCTION update_timestamp_column();
 CREATE TRIGGER trg_incidents_updated_at BEFORE UPDATE ON incidents FOR EACH ROW EXECUTE FUNCTION update_timestamp_column();
+
+-- ============================================================================
+-- 3. TELECOM INTEGRATION & WEBHOOKS
+-- ============================================================================
+CREATE TYPE telecom_provider AS ENUM ('ASTERISK', 'FREEPBX', 'TWILIO', 'EXOTEL', 'KNOWLARITY', 'GENERIC_SIP');
+
+CREATE TABLE webhook_endpoints (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    provider telecom_provider NOT NULL,
+    target_url TEXT NOT NULL,
+    auth_token VARCHAR(255),
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE TABLE telecom_events (
+    event_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    call_id VARCHAR(255) NOT NULL, -- SIP Call-ID or Twilio CallSid
+    caller_number VARCHAR(50) NOT NULL,
+    event_type VARCHAR(100) NOT NULL, -- e.g., 'VOICE_CLONE_DETECTED'
+    risk_score INTEGER NOT NULL,
+    threat_level VARCHAR(50) NOT NULL, -- 'CRITICAL', 'HIGH', 'MEDIUM', 'LOW'
+    action_taken VARCHAR(100), -- e.g., 'CALL_DROPPED', 'ALERT_SOC'
+    timestamp TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- ============================================================================
+-- 4. BANKING SECURITY & FRAUD PREVENTION
+-- ============================================================================
+CREATE TYPE banking_action AS ENUM (
+    'BLOCK_UPI', 
+    'FREEZE_ACCOUNT', 
+    'REQUIRE_PHYSICAL_KYC', 
+    'FLAG_FOR_REVIEW',
+    'BLOCK_OTP'
+);
+
+CREATE TYPE banking_threat_category AS ENUM (
+    'FAKE_UPI_CALL',
+    'OTP_FRAUD',
+    'KYC_SCAM',
+    'VOICE_CLONE_OFFICER',
+    'HIGH_VALUE_TX_RISK'
+);
+
+CREATE TABLE banking_fraud_cases (
+    case_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    incident_id UUID NOT NULL,
+    caller_number VARCHAR(50) NOT NULL,
+    threat_category banking_threat_category NOT NULL,
+    vts_score INTEGER NOT NULL,
+    recommended_action banking_action,
+    bank_name VARCHAR(100),
+    status VARCHAR(50) DEFAULT 'OPEN', -- 'OPEN', 'MITIGATED', 'FALSE_POSITIVE'
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE TABLE high_value_tx_verifications (
+    verification_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    transaction_ref VARCHAR(255) NOT NULL,
+    customer_phone VARCHAR(50) NOT NULL,
+    amount DECIMAL(15, 2) NOT NULL,
+    active_call_risk INTEGER DEFAULT 0,
+    is_approved BOOLEAN NOT NULL,
+    timestamp TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- ============================================================================
+-- 5. NATIONAL CYBERCRIME REPORTING & I4C INTEGRATION
+-- ============================================================================
+CREATE TYPE agency_type AS ENUM ('I4C', 'CERT_IN', 'STATE_CYBER_CELL', 'LOCAL_LE');
+CREATE TYPE incident_status AS ENUM ('REPORTED', 'UNDER_INVESTIGATION', 'RESOLVED', 'FALSE_POSITIVE');
+
+CREATE TABLE cyber_incidents (
+    incident_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    case_number VARCHAR(100) UNIQUE NOT NULL, -- E.g., I4C-2026-XXXXX
+    threat_category VARCHAR(100) NOT NULL, -- Digital Arrest, Voice Clone, etc.
+    vts_score INTEGER NOT NULL,
+    caller_number VARCHAR(50) NOT NULL,
+    victim_number VARCHAR(50) NOT NULL,
+    status incident_status DEFAULT 'REPORTED',
+    agency_notified agency_type NOT NULL,
+    timestamp TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE TABLE cyber_evidence (
+    evidence_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    incident_id UUID REFERENCES cyber_incidents(incident_id) ON DELETE CASCADE,
+    transcript_snippet TEXT,
+    audio_sha256_hash VARCHAR(64) NOT NULL, -- Crucial for Section 65B Indian Evidence Act
+    audio_s3_uri TEXT,
+    digital_signature TEXT, -- Signed by VoiceShield secure enclave
+    collected_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE TABLE cyber_audit_logs (
+    audit_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    incident_id UUID REFERENCES cyber_incidents(incident_id) ON DELETE CASCADE,
+    action_taken VARCHAR(255) NOT NULL,
+    actor VARCHAR(100) NOT NULL, -- e.g., 'SYSTEM_AUTO', 'SOC_ANALYST'
+    ip_address VARCHAR(45),
+    timestamp TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);

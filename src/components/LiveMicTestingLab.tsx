@@ -43,6 +43,14 @@ export const LiveMicTestingLab: React.FC = () => {
   const [codec, setCodec] = useState<TelecomCodec>('Opus_16kHz');
   const [simulateSyntheticOverlay, setSimulateSyntheticOverlay] = useState(false);
   
+  // Real-time API telemetry state
+  const [liveTranscript, setLiveTranscript] = useState<string>('');
+  const [liveLanguage, setLiveLanguage] = useState<string>('');
+  const [liveRiskLevel, setLiveRiskLevel] = useState<string>('');
+  const [liveConfidence, setLiveConfidence] = useState<number | null>(null);
+  const [wsConnected, setWsConnected] = useState<boolean>(false);
+  const wsRef = useRef<WebSocket | null>(null);
+
   // Real-time audio metrics targets & animated display values
   const [rmsVolume, setRmsVolume] = useState(0);
   const [estimatedPitchHz, setEstimatedPitchHz] = useState<number | null>(null);
@@ -77,6 +85,7 @@ export const LiveMicTestingLab: React.FC = () => {
   const countUpAnimRef = useRef<number | null>(null);
   const peakHistoryRef = useRef<number[]>([]);
   const pcmBufferRef = useRef<number[]>([]);
+  const lastAlertTimeRef = useRef<number>(0);
 
   // Check Web Audio API & MediaDevices support
   useEffect(() => {
@@ -155,6 +164,94 @@ export const LiveMicTestingLab: React.FC = () => {
       const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)({ sampleRate: 16000 });
       audioContextRef.current = audioCtx;
 
+      // Setup WebSocket for real-time analysis
+      const sessionId = crypto.randomUUID();
+      const ws = new WebSocket(`ws://localhost:8002/ws/stream/${sessionId}`);
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        console.log('Connected to VoiceShield Real-Time Engine');
+        setWsConnected(true);
+      };
+
+      ws.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        if (data.event === 'live_analysis') {
+          const { risk_assessment, transcript, language, confidence } = data;
+          setLiveTranscript(transcript);
+          setLiveLanguage(language);
+          setLiveConfidence(confidence);
+          setLiveRiskLevel(risk_assessment.risk_level);
+
+          // Update UI scores directly from backend
+          setDisplayVts(risk_assessment.vts);
+          setDisplaySynthetic(risk_assessment.breakdown.vcd_component);
+
+          // Alert System Integration
+          const vts = risk_assessment.vts || 0;
+          const vcdProbability = risk_assessment.breakdown?.vcd_component || 0;
+          const svDistance = risk_assessment.breakdown?.sv_component || 0;
+          const speakerMatchPercentage = Math.max(0, 100 - svDistance);
+          
+          let alertTriggered = false;
+          let severity = 'Safe';
+          let message = '';
+
+          if (vts > 70) {
+            alertTriggered = true;
+            severity = 'Critical';
+            message = 'High Voice Threat Score (VTS) detected';
+          } else if (vcdProbability > 80) {
+            alertTriggered = true;
+            severity = 'Critical';
+            message = 'Possible Voice Clone Detected';
+          } else if (speakerMatchPercentage < 40) {
+            alertTriggered = true;
+            severity = 'High';
+            message = 'Biometric Speaker Mismatch Detected';
+          }
+
+          if (alertTriggered) {
+            const now = Date.now();
+            // Prevent alert spam (max 1 alert per 15 seconds per session)
+            if (now - lastAlertTimeRef.current > 15000) {
+              lastAlertTimeRef.current = now;
+              
+              // 1. Toast Notification
+              window.dispatchEvent(
+                new CustomEvent('voiceshield:toast_alert', {
+                  detail: {
+                    type: severity.toLowerCase(),
+                    title: `Security Alert (${severity})`,
+                    message: message,
+                    vts: vts,
+                  },
+                })
+              );
+              
+              // 2. Email Alert
+              const emailConfig = getEmailAlertSettings();
+              if (emailConfig.enabled) {
+                dispatchEmailAlert({
+                  sampleName: 'Live WebRTC Microphone Stream',
+                  vtsScore: vts,
+                  verdict: `${severity.toUpperCase()} - ${message}`,
+                  timestamp: new Date().toISOString(),
+                  callerInfo: 'Unknown Live Stream',
+                  syntheticConfidence: vcdProbability,
+                  threatType: 'Real-Time Intervention',
+                  matchedKeywords: risk_assessment.breakdown?.detected_keywords || [],
+                }, emailConfig).catch(console.error);
+              }
+            }
+          }
+        }
+      };
+
+      ws.onclose = () => {
+        setWsConnected(false);
+      };
+
       const source = audioCtx.createMediaStreamSource(stream);
       const analyser = audioCtx.createAnalyser();
       analyser.fftSize = 256;
@@ -163,14 +260,26 @@ export const LiveMicTestingLab: React.FC = () => {
       analyserRef.current = analyser;
 
       // Capture raw PCM for real feature extraction & biometric comparison
-      const scriptProcessor = audioCtx.createScriptProcessor(2048, 1, 1);
+      const scriptProcessor = audioCtx.createScriptProcessor(4096, 1, 1);
       scriptProcessor.onaudioprocess = (e) => {
         const data = e.inputBuffer.getChannelData(0);
+        
+        // Push for local visualizations
         for (let i = 0; i < data.length; i++) {
           pcmBufferRef.current.push(data[i]);
         }
         if (pcmBufferRef.current.length > 32000) {
           pcmBufferRef.current = pcmBufferRef.current.slice(-32000);
+        }
+
+        // Send to WebSocket backend
+        if (ws.readyState === WebSocket.OPEN) {
+          // Convert Float32 to PCM Int16
+          const int16Array = new Int16Array(data.length);
+          for (let i = 0; i < data.length; i++) {
+            int16Array[i] = Math.max(-32768, Math.min(32767, data[i] * 32768));
+          }
+          ws.send(int16Array.buffer);
         }
       };
       source.connect(scriptProcessor);
@@ -179,40 +288,6 @@ export const LiveMicTestingLab: React.FC = () => {
       setIsRecording(true);
       setIsIdle(false);
       setIsInitializingMic(false);
-
-      // Execute live measured audio capture & feature extraction
-      const rawPcm = measureAudioCapture(audioCtx.sampleRate || 16000, 100);
-      const vad = measureVADAndNormalization(rawPcm);
-      const dsp = measureFeatureExtraction(vad.cleanFrame);
-      const clone = measureCloneClassification(dsp.phaseCoherence, dsp.lfccEnergy);
-      measureSpeakerDnaVerification();
-      measureStressAnalysis(vad.cleanFrame);
-      const vts = measureVtsScoring(clone.syntheticProbability, 94, 0);
-      measureAlertDispatch(vts.finalVts, "LIVE_MIC_INPUT");
-
-      // Trigger 1.5 second count-up animation
-      const targetVts = simulateSyntheticOverlay ? 24 : 94;
-      const targetSynth = simulateSyntheticOverlay ? 96.0 : 3.8;
-      const targetPhase = simulateSyntheticOverlay ? 0.24 : 0.92;
-      const targetLpc = simulateSyntheticOverlay ? 32 : 88;
-      const targetLfcc = simulateSyntheticOverlay ? 82 : 42;
-      runCountUpAnimation(targetVts, targetSynth, targetPhase, targetLpc, targetLfcc);
-
-      // Automated Email Alert Dispatch if VTS drops below configured threshold
-      const emailConfig = getEmailAlertSettings();
-      if (emailConfig.enabled && targetVts < emailConfig.vtsThreshold) {
-        dispatchEmailAlert({
-          sampleName: simulateSyntheticOverlay ? 'Live Microphone Stream (Synthetic Audio Overlay Active)' : 'Live Microphone Stream',
-          vtsScore: targetVts,
-          verdict: 'CRITICAL SYNTHETIC CLONE - Live Microphone Inspection Failed Biometric Defense',
-          timestamp: new Date().toISOString(),
-          callerInfo: 'Real-Time WebAudio Client Stream',
-          syntheticConfidence: targetSynth,
-          matchedKeywords: ['live_mic_deepfake_signal'],
-          threatType: 'Real-Time Microphone Impersonation'
-        }, emailConfig).catch(console.error);
-      }
-
     } catch (err) {
       console.error('Microphone access denied or error:', err);
       setMicPermission(false);
@@ -222,6 +297,11 @@ export const LiveMicTestingLab: React.FC = () => {
 
   // Stop microphone
   const stopMic = () => {
+    if (wsRef.current) {
+      wsRef.current.close();
+      wsRef.current = null;
+    }
+    setWsConnected(false);
     if (streamRef.current) {
       streamRef.current.getTracks().forEach(t => t.stop());
       streamRef.current = null;
@@ -240,6 +320,10 @@ export const LiveMicTestingLab: React.FC = () => {
     setIsIdle(true);
     setIsCountingUp(false);
     setCountUpFinished(false);
+    setLiveTranscript('');
+    setLiveLanguage('');
+    setLiveConfidence(null);
+    setLiveRiskLevel('');
     setDisplayVts(null);
     setDisplaySynthetic(null);
     setDisplayPhase(null);
@@ -498,7 +582,9 @@ export const LiveMicTestingLab: React.FC = () => {
         </span>
       );
     }
-    if (isCountingUp || !countUpFinished) {
+    
+    // Fallback while waiting for backend telemetry
+    if (liveRiskLevel === '') {
       return (
         <span className="px-3 py-1 rounded-full text-[11px] font-mono font-bold bg-blue-500/15 text-blue-400 border border-blue-500/30 animate-pulse flex items-center gap-1.5">
           <RefreshCw className="w-3 h-3 animate-spin" />
@@ -506,7 +592,8 @@ export const LiveMicTestingLab: React.FC = () => {
         </span>
       );
     }
-    const isAuthentic = (displayVts ?? 0) > 80;
+
+    const isAuthentic = liveRiskLevel === 'SAFE';
     return (
       <span className={`px-3 py-1 rounded-full text-[11px] font-mono font-bold ${
         isAuthentic
@@ -828,6 +915,35 @@ export const LiveMicTestingLab: React.FC = () => {
                   {isIdle ? '—' : `${displayLfcc} dB`}
                 </strong>
               </div>
+            </div>
+          </div>
+
+          {/* Live WebRTC Transcription */}
+          <div className="bg-[#111827] border border-white/[0.08] rounded-xl p-5 shadow-xl shadow-black/40 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-mono font-semibold text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
+                <Mic className="w-4 h-4 text-blue-400" />
+                Live Multilingual Transcript
+              </h3>
+              {liveLanguage && (
+                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-900/50 text-blue-300 border border-blue-700/50">
+                  {liveLanguage} ({(liveConfidence! * 100).toFixed(0)}%)
+                </span>
+              )}
+            </div>
+            <div className="p-4 rounded-xl bg-[#0B0F17] border border-white/[0.06] min-h-[80px] flex items-center justify-center">
+              {!isRecording ? (
+                <span className="text-slate-600 text-xs font-mono">Microphone inactive...</span>
+              ) : liveTranscript ? (
+                <p className="text-slate-200 text-sm font-medium leading-relaxed w-full">
+                  {liveTranscript}
+                </p>
+              ) : (
+                <span className="text-slate-500 text-xs font-mono flex items-center gap-2">
+                  <div className="w-2 h-2 bg-blue-500 rounded-full animate-ping"></div>
+                  Listening...
+                </span>
+              )}
             </div>
           </div>
 
