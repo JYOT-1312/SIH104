@@ -2,6 +2,7 @@ import express from 'express';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import dotenv from 'dotenv';
+import { OAuth2Client } from 'google-auth-library';
 import { 
   SCENARIO_LIBRARY, 
   INITIAL_VOICE_PROFILES, 
@@ -25,7 +26,61 @@ async function startServer() {
 
   app.use(express.json({ limit: '10mb' }));
 
-  // --- IAM Authentication Mock System ---\n  const users = new Map();\n  const sessions = new Map();\n\n  app.post('/api/auth/login', (req, res) => {\n    const { email, password } = req.body;\n    const user = users.get(email);\n    if (!user || user.password !== password) return res.status(401).json({ detail: "Invalid email or password" });\n    const token = "mock_jwt_token_" + Date.now();\n    sessions.set(token, user);\n    res.json({ access_token: token, user: { id: user.id, email: user.email, role: user.role } });\n  });\n\n  app.post('/api/auth/signup', (req, res) => {\n    const { full_name, email, password } = req.body;\n    if (users.has(email)) return res.status(400).json({ detail: "Email already registered" });\n    const user = { id: Date.now().toString(), full_name, email, password, role: "Security_Analyst" };\n    users.set(email, user);\n    const token = "mock_jwt_token_" + Date.now();\n    sessions.set(token, user);\n    res.json({ access_token: token, user: { id: user.id, email: user.email, role: user.role } });\n  });\n\n  app.post('/api/auth/google', (req, res) => {\n    const { credential } = req.body;\n    const user = { id: Date.now().toString(), email: "google.user@example.com", role: "Security_Analyst", full_name: "Google User" };\n    const token = "mock_jwt_token_" + Date.now();\n    sessions.set(token, user);\n    res.json({ access_token: token, user: { id: user.id, email: user.email, role: user.role } });\n  });\n\n  app.post('/api/auth/forgot-password', (req, res) => {\n    res.json({ message: "Reset link sent" });\n  });\n
+  // --- IAM Authentication Mock System ---
+  const users = new Map();
+  const sessions = new Map();
+
+  app.post('/api/auth/login', (req, res) => {
+    const { email, password } = req.body;
+    const user = users.get(email);
+    if (!user || user.password !== password) return res.status(401).json({ detail: "Invalid email or password" });
+    const token = "mock_jwt_token_" + Date.now();
+    sessions.set(token, user);
+    res.json({ access_token: token, user: { id: user.id, email: user.email, role: user.role } });
+  });
+
+  app.post('/api/auth/signup', (req, res) => {
+    const { full_name, email, password } = req.body;
+    if (users.has(email)) return res.status(400).json({ detail: "Email already registered" });
+    const user = { id: Date.now().toString(), full_name, email, password, role: "Security_Analyst" };
+    users.set(email, user);
+    const token = "mock_jwt_token_" + Date.now();
+    sessions.set(token, user);
+    res.json({ access_token: token, user: { id: user.id, email: user.email, role: user.role } });
+  });
+
+  const googleClient = new OAuth2Client(process.env.VITE_GOOGLE_CLIENT_ID);
+
+  app.post('/api/auth/google', async (req, res) => {
+    try {
+      const { credential } = req.body;
+      const ticket = await googleClient.verifyIdToken({
+        idToken: credential,
+        audience: process.env.VITE_GOOGLE_CLIENT_ID,
+      });
+      const payload = ticket.getPayload();
+      
+      const email = payload?.email || "google.user@example.com";
+      const full_name = payload?.name || "Google User";
+
+      let user = users.get(email);
+      if (!user) {
+        user = { id: Date.now().toString(), email, role: "Security_Analyst", full_name };
+        users.set(email, user);
+      }
+      
+      const token = "mock_jwt_token_" + Date.now();
+      sessions.set(token, user);
+      res.json({ access_token: token, user: { id: user.id, email: user.email, role: user.role, full_name: user.full_name } });
+    } catch (err) {
+      console.error("Google Auth Error:", err);
+      res.status(401).json({ detail: "Invalid Google token" });
+    }
+  });
+
+  app.post('/api/auth/forgot-password', (req, res) => {
+    res.json({ message: "Reset link sent" });
+  });
 
   let voiceProfiles: VoiceDNAProfile[] = [...INITIAL_VOICE_PROFILES];
 
